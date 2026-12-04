@@ -12,6 +12,7 @@ import { attributeCpu, summarizeOwners } from "../shared/attribution";
 import { readMetrics, type Metrics } from "../shared/contracts";
 import { formatBytes, formatCores, formatDuration, formatLoad, formatMinutes, formatPercent } from "../shared/format";
 import { CoreStrip } from "./cores";
+import { GpuSection } from "./gpu";
 import { CpuOwners } from "./owners";
 import { ProcessesSection } from "./processes";
 import { ActionButton, Card, MetricRow, useChromeStyles, type Chrome } from "./ui";
@@ -368,6 +369,8 @@ function OverviewTab({ theme, layout, host }: PluginSurfaceProps) {
           </View>
         </>
       ) : null}
+
+      <GpuSection chrome={chrome} hostId={host.id} paused={paused} />
 
       {/* Bottom band, 360px : 1fr — resources on the left, processes on the right. */}
       <View style={styles.band}>

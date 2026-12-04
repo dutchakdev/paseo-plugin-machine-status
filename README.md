@@ -38,6 +38,19 @@ of the last ten seconds during which at least one task was stalled. Per-process
 CPU uses deltas from `/proc/<pid>/stat` when a recent sample exists and falls
 back to the lifetime average from `ps` on the first read.
 
+The GPU card in **Machine → Overview** shows each detected card separately.
+On Linux, NVIDIA cards use `nvidia-smi` from the daemon's PATH and AMD cards
+use the `amdgpu` sysfs counters. They show utilisation, VRAM, temperature and
+power when the driver reports those readings. Other PCI graphics cards exposed
+through DRM show their identity. AMD chip power also includes the CPU on an APU.
+On Apple Silicon, the card shows utilisation
+and GPU use of unified memory from the graphics driver. Temperature and power
+are currently available through the supported Linux drivers.
+
+GPU readings refresh every three seconds while Overview is open and stop
+when paused. Missing readings are omitted. GPU monitoring runs with the
+daemon account's existing permissions.
+
 Docker uses the CLI and context available to the daemon account. On Linux,
 the tab supports container operations and logs. The engine service itself is
 managed on the host. Developer cache cleanup covers known locations under the
@@ -115,7 +128,7 @@ flowchart LR
 
 **Overview** — top to bottom: a header with a live indicator and a **Pause**
 control, a row of four stat tiles (CPU, memory, swap, disk) that expand into
-detail when tapped, CPU-over-time and memory-over-time charts, a disk/swap/power
+detail when tapped, CPU-over-time and memory-over-time charts, a per-device GPU card, a disk/swap/power
 card, the dev-cache scanner, and the process table.
 
 **Ports & services** — every listening socket on the left, and what is running on

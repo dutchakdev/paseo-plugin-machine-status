@@ -5,6 +5,7 @@ import * as attribution from "../shared/attribution";
 import * as contracts from "../shared/contracts";
 import * as docker from "../shared/docker";
 import * as explain from "../shared/explain";
+import * as gpu from "../shared/gpu";
 import * as services from "../shared/services";
 
 type Contract = { name: string; input: unknown; output: unknown };
@@ -13,7 +14,7 @@ const isContract = (value: unknown): value is Contract =>
 
 // Every RPC the client can call. A contract without a handler fails only at
 // runtime, as an RPC rejection the moment the user presses its button.
-const declared = [attribution, contracts, docker, explain, services]
+const declared = [attribution, contracts, docker, explain, gpu, services]
   .flatMap((module) => Object.values(module).filter(isContract))
   .map((contract) => contract.name);
 
