@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 - 2026-12-04
+
+### Added
+
+- Overview shows per-device GPU use and memory on Apple Silicon, NVIDIA and AMD, plus temperature and power where the Linux driver reports them.
+
 ## 0.5.2 - 2026-12-02
 
 ### Changed

@@ -2,7 +2,7 @@ Machine Status shows what the daemon's machine is doing while your agents work, 
 
 ## What you get
 
-- **Machine screen**, opened from the sidebar or ⌘K. Overview has stat tiles that expand into detail, CPU and memory charts, a dev-cache scanner, and a process table. Ports & services lists listening ports and what runs behind them. Docker shows the engine, containers and disk usage.
+- **Machine screen**, opened from the sidebar or ⌘K. Overview has stat tiles that expand into detail, CPU and memory charts, per-device GPU readings, a dev-cache scanner, and a process table. Ports & services lists listening ports and what runs behind them. Docker shows the engine, containers and disk usage.
 - **Load pill** beside every agent's composer with CPU utilisation and memory pressure on macOS, or used RAM on Linux. Pressing it opens a compact card with the trend, the cores each agent keeps busy, the top CPU processes, and the development ports held by agents, so you can tell whether the machine is the problem without leaving the chat.
 - **Who is using the CPU**, in the card and on the Overview: each agent, Paseo, the operating system and the rest, in cores. Processes an agent left running outside its tree still count as that agent's.
 - **Per-core bars** with efficiency and performance cores apart, and a line that reads the pattern: a single-threaded step, background work, or a saturated machine.
@@ -21,6 +21,7 @@ Machine Status shows what the daemon's machine is doing while your agents work, 
 
 - A macOS or Linux daemon on Paseo 0.11 or newer. Linux uses procfs and sysfs, with `ps`, `df`, `getconf`, `du` and `ss` on the daemon PATH. Linux memory displays used RAM and the Overview reports CPU, memory and I/O stall time when PSI is available.
 - The Docker tab needs a Docker CLI and a reachable engine. On Linux the daemon account needs access to its Docker context, and engine service controls live on the host.
+- The GPU card uses `nvidia-smi` for NVIDIA and driver counters for AMD on Linux. On Apple Silicon it shows utilisation and GPU use of unified memory.
 
 ## What it can change
 
