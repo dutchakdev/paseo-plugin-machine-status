@@ -4,7 +4,7 @@
 
 ### Changed
 
-- On Paseo 0.20, the composer indicator polls only while at least one agent tab is visible. Its details scroll without moving the Open Machine button out of reach.
+- On Paseo 0.20, the composer indicator polls while an agent tab is focused. Its details scroll without moving the Open Machine button out of reach.
 - Concurrent requests share one collection and add one point to the machine's metric history.
 
 ## 0.6.0 - 2026-12-04
