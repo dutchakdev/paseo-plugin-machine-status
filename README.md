@@ -147,9 +147,9 @@ follows the worse one, because a pill has room for a single colour and you need
 to know something is wrong before you need to know which one. A number that
 cannot be read shows as `—` rather than as zero.
 
-On Paseo 0.20, the pill polls while an agent tab is focused. Pills on the same
-host share a reading, refreshed every ten seconds. Older clients still show the
-indicator beside existing chats. A background agent opens no tab and gets no pill.
+On Paseo 0.20, pills share a host reading, refreshed every ten seconds while
+Paseo keeps a composer open. This can include workspaces kept under another
+screen. Older clients also show the indicator beside existing chats.
 Pressing the pill opens a compact card instead of leaving the chat: both
 readings with their recent trend and their severity in words, who the busy CPU
 belongs to, the three processes using the most CPU right now, and any

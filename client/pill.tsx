@@ -6,7 +6,7 @@ import type {
   PluginComposerPillItemProps,
   PluginIconProps,
 } from "@getpaseo/plugin/client";
-import { useComposers, useRpc } from "@getpaseo/plugin/client";
+import { useRpc } from "@getpaseo/plugin/client";
 import { ComposerPill } from "@getpaseo/plugin/client/ui";
 import { Icon } from "@getpaseo/plugin/client/react-native";
 import { useQuery } from "@tanstack/react-query";
@@ -34,12 +34,9 @@ export function contributePills(client: PluginClientContext) {
   const card = createMachineCard(() => openMachineScreen(client), true);
   function MachinePill({ host, openPopover }: PluginComposerPillItemProps) {
     const read = useRpc(readMetrics);
-    const [focusedComposer] = useComposers({ focused: true });
     const { data } = useQuery({
       queryKey: ["machine-status", "metrics", host.id],
       queryFn: () => read({}),
-      // Paseo can keep a workspace mounted behind a plugin screen.
-      enabled: !!focusedComposer,
       refetchInterval: REFRESH_MS,
       staleTime: REFRESH_MS,
       select: loadReading,
