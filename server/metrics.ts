@@ -268,9 +268,13 @@ const EMPTY_DISK: Disk = {
   usedPercent: 0,
 };
 
-export async function readMetricsHandler(): Promise<Metrics> {
-  const snapshot = await collect();
-  return { ...snapshot, history: [...appendHistory(toHistorySample(snapshot))] };
+let pendingMetrics: Promise<Metrics> | undefined;
+
+export function readMetricsHandler(): Promise<Metrics> {
+  pendingMetrics ??= collect()
+    .then((snapshot) => ({ ...snapshot, history: [...appendHistory(toHistorySample(snapshot))] }))
+    .finally(() => { pendingMetrics = undefined; });
+  return pendingMetrics;
 }
 
 async function collect(): Promise<Omit<Metrics, "history">> {

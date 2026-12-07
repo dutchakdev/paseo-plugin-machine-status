@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1 - 2026-12-07
+
+### Changed
+
+- On Paseo 0.20, the composer indicator shares cached metrics with the Machine screen and its details card. The details scroll while the Open Machine button stays in view.
+- Concurrent requests share one collection and add one point to the machine's metric history.
+
 ## 0.6.0 - 2026-12-04
 
 ### Added

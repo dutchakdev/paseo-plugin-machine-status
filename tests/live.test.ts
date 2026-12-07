@@ -10,7 +10,7 @@ import {
   planCleanup,
   readMetrics,
 } from "../shared/contracts";
-import { readMetricsHandler } from "../server/metrics";
+import { readMetricsHandler, resetHistory } from "../server/metrics";
 import { killProcessHandler, listProcessesHandler } from "../server/processes";
 import { attributeCpuHandler } from "../server/attribution";
 import { readServicesHandler } from "../server/services";
@@ -23,6 +23,16 @@ import { attributeCpu } from "../shared/attribution";
  */
 const onMac = process.platform === "darwin";
 const describeMac = onMac ? describe : describe.skip;
+
+it.skipIf(!onMac && process.platform !== "linux")("shares one history sample across concurrent metrics reads", async () => {
+  resetHistory();
+  const [first, second, third, fourth] = await Promise.all(Array.from({ length: 4 }, () => readMetricsHandler()));
+  expect(first.history).toHaveLength(1);
+  expect(second).toEqual(first);
+  expect(third).toEqual(first);
+  expect(fourth).toEqual(first);
+  expect((await readMetricsHandler()).history).toHaveLength(2);
+});
 
 describeMac("readMetricsHandler", () => {
   it("reports memory consistent with what Node sees", async () => {
