@@ -3,10 +3,15 @@ import type {
   PluginButtonIconProps,
   PluginButtonRegistration,
   PluginClientContext,
+  PluginComposerPillItemProps,
+  PluginIconProps,
 } from "@getpaseo/plugin/client";
+import { useRpc } from "@getpaseo/plugin/client";
+import { ComposerPill } from "@getpaseo/plugin/client/ui";
 import { Icon } from "@getpaseo/plugin/client/react-native";
-import React, { useSyncExternalStore } from "react";
-import { readMetrics } from "../shared/contracts";
+import { useQuery } from "@tanstack/react-query";
+import React, { useCallback, useSyncExternalStore } from "react";
+import { readMetrics, type Metrics } from "../shared/contracts";
 import { followAgents, type DirectoryAgent } from "./agent-directory";
 import { openMachineScreen } from "./compat";
 import { createMachineCard } from "./pill-card";
@@ -15,6 +20,37 @@ import { STATUS } from "../shared/viz";
 
 /** Often enough to notice a runaway agent, rarely enough to cost nothing. */
 const REFRESH_MS = 10_000;
+
+function loadReading(metrics: Metrics): PillReading {
+  const memory = metrics.os === "linux"
+    ? 100 - (metrics.memory.freePercent ?? 100)
+    : metrics.memory.pressurePercent;
+  return pillReading(metrics.cpu.usagePercent, memory);
+}
+
+export function contributePills(client: PluginClientContext) {
+  if (typeof client.addComposerPillItem !== "function") return contributeLegacyPills(client);
+
+  const card = createMachineCard(() => openMachineScreen(client), true);
+  function MachinePill({ host, openPopover }: PluginComposerPillItemProps) {
+    const read = useRpc(readMetrics);
+    const { data } = useQuery({
+      queryKey: ["machine-status", "metrics", host.id],
+      queryFn: () => read({}),
+      refetchInterval: REFRESH_MS,
+      staleTime: REFRESH_MS,
+      select: loadReading,
+    });
+    const severity = data?.severity ?? "good";
+    const icon = useCallback(({ size, color }: PluginIconProps) => (
+      <Icon name="Activity" size={size} color={severity === "good" ? color : STATUS[severity]} />
+    ), [severity]);
+
+    return <ComposerPill icon={icon} label={data?.text ?? "Machine"} title={data?.label ?? "Machine load"} onPress={() => openPopover(card)} />;
+  }
+
+  return client.addComposerPillItem({ id: "machine", title: "Machine load", Component: MachinePill });
+}
 
 /**
  * The latest reading, held once for every pill. Paseo draws the label itself, so
@@ -64,7 +100,7 @@ function createIcon(store: ReadingStore) {
  * pill appears for each agent that has a workspace and goes when the agent is
  * archived or removed.
  */
-export function contributePills(client: PluginClientContext) {
+function contributeLegacyPills(client: PluginClientContext) {
   const store = createReadingStore();
   const icon = createIcon(store);
   const card = createMachineCard(() => openMachineScreen(client));
@@ -90,7 +126,7 @@ export function contributePills(client: PluginClientContext) {
     try {
       const metrics = await client.rpc(readMetrics, {});
       if (disposed) return;
-      const next = pillReading(metrics.cpu.usagePercent, metrics.os === "linux" ? 100 - (metrics.memory.freePercent ?? 100) : metrics.memory.pressurePercent);
+      const next = loadReading(metrics);
       store.set(next);
       for (const { registration } of pills.values()) {
         registration.update({ title: next.label, label: next.text });

@@ -1,4 +1,5 @@
 import { useRpc, type PluginButtonContentProps } from "@getpaseo/plugin/client";
+import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import React, { useMemo } from "react";
 import { StyleSheet, Text, View, type TextStyle } from "react-native";
@@ -28,8 +29,8 @@ const TABULAR: TextStyle = { fontVariant: ["tabular-nums"] };
  * Metrics and services share their query keys with the tab, so a card opened
  * after the tab paints from cache. Polling runs only while the card is open.
  */
-export function createMachineCard(openMachine: () => void) {
-  return function MachineCard({ theme, host, layout, close }: PluginButtonContentProps) {
+export function createMachineCard(openMachine: () => void, bounded = false) {
+  return function MachineCard({ theme, host, layout, close }: Pick<PluginButtonContentProps, "theme" | "host" | "layout" | "close">) {
     const chrome: Chrome = { theme, compact: true };
     const styles = useChromeStyles(chrome);
     const palette = useMemo(() => paletteFor(theme.colors.surface0), [theme.colors.surface0]);
@@ -79,18 +80,9 @@ export function createMachineCard(openMachine: () => void) {
     };
 
     const data = metrics.data;
-    if (!data) {
-      return (
-        <View style={frame}>
-          <Text style={metrics.error ? styles.danger : styles.muted}>
-            {metrics.error ? (metrics.error as Error).message : "Reading the machine…"}
-          </Text>
-          <ActionButton chrome={chrome} label="Open Machine" variant="ghost" onPress={openTab} />
-        </View>
-      );
-    }
+    const action = <ActionButton chrome={chrome} label="Open Machine" variant="ghost" onPress={openTab} />;
 
-    const footer = [
+    const footer = data && [
       `Disk ${formatPercent(data.disk.usedPercent)}`,
       data.power.percent !== null
         ? `Battery ${formatPercent(data.power.percent)}${data.power.source === "ac" ? " on AC" : ""}`
@@ -100,8 +92,8 @@ export function createMachineCard(openMachine: () => void) {
       .filter(Boolean)
       .join(" · ");
 
-    return (
-      <View style={frame}>
+    const body = data ? (
+      <>
         <Reading
           chrome={chrome}
           label="CPU"
@@ -167,7 +159,28 @@ export function createMachineCard(openMachine: () => void) {
 
         {divider}
         <Text style={styles.muted}>{footer}</Text>
-        <ActionButton chrome={chrome} label="Open Machine" variant="ghost" onPress={openTab} />
+      </>
+    ) : (
+      <Text style={metrics.error ? styles.danger : styles.muted}>
+        {metrics.error ? metrics.error.message : "Reading the machine…"}
+      </Text>
+    );
+
+    if (bounded) {
+      return (
+        <View style={[frame, { padding: 12, flexShrink: 1 }]}>
+          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 12 }}>
+            {body}
+          </ScrollView>
+          {action}
+        </View>
+      );
+    }
+
+    return (
+      <View style={frame}>
+        {body}
+        {action}
       </View>
     );
   };

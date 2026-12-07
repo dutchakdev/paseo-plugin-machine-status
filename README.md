@@ -147,10 +147,9 @@ follows the worse one, because a pill has room for a single colour and you need
 to know something is wrong before you need to know which one. A number that
 cannot be read shows as `—` rather than as zero.
 
-One poll every ten seconds feeds every open agent's pill at once. A background
-agent (Paseo 0.16) opens no tab, so it gets no pill. Paseo draws
-the label, so the numbers reach each pill through its `update`; the icon is the
-plugin's own and takes the warning colour when either reading turns serious.
+On Paseo 0.20, only visible agent tabs poll for the pill. Pills on the same host
+share a reading, refreshed every ten seconds. Older clients still show the
+indicator beside existing chats. A background agent opens no tab and gets no pill.
 Pressing the pill opens a compact card instead of leaving the chat: both
 readings with their recent trend and their severity in words, who the busy CPU
 belongs to, the three processes using the most CPU right now, and any
@@ -233,10 +232,9 @@ is stored, logged or sent to the app.
 
 ## History and the charts
 
-History accumulates **as a side effect of being read** — there is no background
-timer. A plugin that sampled forever would keep the machine awake in order to
-report on how busy the machine is. The cost is that history only covers the time
-someone was watching, which is why every chart caption reports the real span
+The daemon adds one history sample when it collects metrics. Concurrent reads
+share the same sample. History covers the time clients requested readings,
+which is why every chart caption reports the real span
 between its first and last sample ("last 4 min") instead of claiming a fixed
 window. The buffer holds 90 samples and lives in the daemon subprocess, so
 closing and reopening the tab does not lose it.
