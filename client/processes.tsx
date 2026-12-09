@@ -2,12 +2,14 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import React, { useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import type { CpuAttribution } from "../shared/attribution";
 import { killProcess, listProcesses, type ProcessEntry } from "../shared/contracts";
 import { formatBytes } from "../shared/format";
 import { explainProcess, type Explanation } from "../shared/explain";
 import { contextMenuTriggers, useContextMenu, type ContextMenuItem } from "./menu";
-import { Card, useChromeStyles, type Chrome } from "./ui";
-import { severityOf, STATUS, type VizPalette } from "../shared/viz";
+import { useChromeStyles, type Chrome } from "./ui";
+import { paletteFor, STATUS, type VizPalette } from "../shared/viz";
+import { BoardBar, BoardCard, BoardDot, BoardSearch, BoardText, BoardToggle, board } from "./dashboard-ui";
 
 
 /**
@@ -17,33 +19,67 @@ import { severityOf, STATUS, type VizPalette } from "../shared/viz";
 export function ProcessesSection({
   chrome,
   hostId,
-  palette,
+  paused,
+  owners,
 }: {
   chrome: Chrome;
   hostId: string;
-  palette: VizPalette;
+  paused: boolean;
+  owners?: CpuAttribution;
 }) {
+  const colors = chrome.theme.colors;
+  const palette = paletteFor(colors.surface0);
   const styles = useChromeStyles(chrome);
   const list = useRpc(listProcesses);
   const kill = useRpc(killProcess);
   const explain = useRpc(explainProcess);
   const openMenu = useContextMenu();
 
-  const [sortBy, setSortBy] = useState<"cpu" | "memory">("cpu");
+  const [sortBy, setSortBy] = useState<"cpu" | "memory" | "average" | "name">("cpu");
+  const [ascending, setAscending] = useState(false);
+  const [search, setSearch] = useState("");
+  const [merge, setMerge] = useState(true);
+  const [expanded, setExpanded] = useState<string | null>(null);
   const [activePid, setActivePid] = useState<number | null>(null);
   /** Where the menu was opened, so a confirmation submenu appears in the same place. */
   const anchor = useRef({ x: 0, y: 0 });
 
   const processes = useQuery({
-    queryKey: ["machine-status", "processes", hostId, sortBy],
-    queryFn: () => list({ sortBy, limit: 8 }),
-    refetchInterval: activePid === null ? 5_000 : false,
+    queryKey: ["machine-status", "processes", hostId, "overview", sortBy, ascending, search],
+    queryFn: () => list({ sortBy, direction: ascending ? "asc" : "desc", search, limit: 50 }),
+    refetchInterval: paused || activePid !== null ? false : 3_000,
+    refetchOnWindowFocus: !paused,
   });
 
   const items = processes.data?.items ?? [];
-  // The bar is scaled to the heaviest process on screen, so the worst offender
-  // always reaches full width and the rest are read against it.
-  const peakCpu = Math.max(...items.map((item) => item.cpuPercent), 1);
+  const groups = new Map<string, ProcessEntry[]>();
+  const ownerByPid = new Map(owners?.groups.flatMap((group) => group.top.map((item) => [item.pid, group.kind] as const)) ?? []);
+  for (const item of items) {
+    const key = merge ? item.name.replace(/ \(deleted\)$/, "") : String(item.pid);
+    const group = groups.get(key) ?? [];
+    groups.set(key, [...group, item]);
+  }
+  const rows = [...groups].map(([id, group]) => {
+    const first = group[0];
+    const groupName = group.length > 1 ? id : first.name;
+    const cpu = group.reduce((sum, item) => sum + item.cpuPercent, 0);
+    const memory = group.reduce((sum, item) => sum + item.memoryBytes, 0);
+    const averages = group.flatMap((item) => item.lifetimeCpuPercent === null ? [] : [item.lifetimeCpuPercent]);
+    const min = averages.length ? Math.min(...averages) : null;
+    const max = averages.length ? Math.max(...averages) : null;
+    return { id, group, name: groupName, cpu, memory, min, max };
+  });
+  rows.sort((a, b) => {
+    const value = sortBy === "name" ? a.name.localeCompare(b.name) : sortBy === "cpu" ? a.cpu - b.cpu
+      : sortBy === "memory" ? a.memory - b.memory : (a.max ?? -1) - (b.max ?? -1);
+    return value * (ascending ? 1 : -1);
+  });
+  const shown = rows.slice(0, search.trim() ? 25 : 8);
+  const peakCpu = Math.max(...shown.map((row) => row.cpu), 1);
+  const sort = (column: typeof sortBy) => {
+    if (sortBy === column) setAscending(!ascending);
+    else { setSortBy(column); setAscending(column === "name"); }
+  };
 
   const signal = useMutation({
     mutationFn: (variables: { pid: number; signal: "TERM" | "KILL" }) => kill(variables),
@@ -63,6 +99,7 @@ export function ProcessesSection({
    * the menu into a dialog.
    */
   const confirmSignal = (item: ProcessEntry, kind: "TERM" | "KILL") => {
+    setActivePid(item.pid);
     openMenu({
       ...anchor.current,
       title: kind === "TERM" ? `Terminate ${item.name}?` : `Force kill ${item.name}?`,
@@ -75,6 +112,7 @@ export function ProcessesSection({
         },
         { id: "cancel", label: "Cancel", onSelect: () => setActivePid(null) },
       ],
+      onDismiss: () => setActivePid(null),
     });
   };
 
@@ -104,130 +142,87 @@ export function ProcessesSection({
     setActivePid(item.pid);
     signal.reset();
     investigate.reset();
-    openMenu({ x, y, title: `${item.name} · PID ${item.pid}`, items: menuFor(item) });
+    openMenu({ x, y, title: `${item.name} · PID ${item.pid}`, items: menuFor(item), onDismiss: () => setActivePid(null) });
+  };
+
+  const columns = [
+    { id: "name", label: "Process" }, { id: "cpu", label: "CPU" },
+    { id: "average", label: "Avg" }, { id: "memory", label: "Memory" },
+  ] as const;
+  const sizes = { cpu: chrome.compact ? 62 : 140, average: 50, memory: chrome.compact ? 62 : 90 };
+  const averageLabel = (min: number | null, max: number | null) => min === null || max === null ? "—"
+    : Math.round(min) === Math.round(max) ? `${Math.round(max)}%` : `${Math.round(min)}–${Math.round(max)}%`;
+
+  const renderRow = (row: typeof rows[number], nested = false) => {
+    const item = row.group[0];
+    const merged = row.group.length > 1;
+    const kind = ownerByPid.get(item.pid);
+    const tint = kind === "agent" ? colors.accent : kind === "paseo" ? colors.statusWarning
+      : kind === "system" ? colors.statusSuccess : colors.foregroundMuted;
+    const protectedCount = row.group.filter((member) => member.guarded).length;
+    const deletedCount = row.group.filter((member) => member.name.endsWith(" (deleted)")).length;
+    const tags = merged ? [`×${row.group.length}`, protectedCount ? `${protectedCount} protected` : "", deletedCount ? `${deletedCount} deleted` : ""].filter(Boolean) : [];
+    return <Pressable key={row.id} accessibilityRole="button"
+      accessibilityLabel={merged ? `${row.name}, ${row.group.length} processes` : `${row.name}, PID ${item.pid}`}
+      accessibilityState={{ disabled: !merged && item.guarded, expanded: merged ? expanded === row.id : undefined }}
+      disabled={!merged && item.guarded}
+      {...(!merged ? contextMenuTriggers((x, y) => open(item, x, y)) : {})}
+      onPress={(event) => merged ? setExpanded(expanded === row.id ? null : row.id) : open(item, event.nativeEvent.pageX, event.nativeEvent.pageY)}
+      style={({ pressed }) => [board.row, { minHeight: 36, paddingHorizontal: 8, paddingLeft: nested ? 22 : 8, borderRadius: 6,
+        gap: 10, backgroundColor: pressed || activePid === item.pid ? colors.surface2 : "transparent" }]}>
+      <View style={[board.row, board.grow, { gap: 6 }]}>
+        <BoardDot color={tint} size={7} />
+        <BoardText colors={colors} lines={1} style={{ fontWeight: "600", flexShrink: 1 }}>{row.name}</BoardText>
+        {!chrome.compact ? tags.map((tag) => <View key={tag} style={{ paddingHorizontal: 5, borderRadius: 4, backgroundColor: colors.surface2 }}>
+          <BoardText colors={colors} muted style={{ fontSize: 10, lineHeight: 14 }}>{tag}</BoardText>
+        </View>) : null}
+      </View>
+      {!chrome.compact ? <BoardText colors={colors} muted lines={1} style={{ width: 76, fontSize: 12 }}>
+        {merged ? `${row.group.length} processes` : item.guarded ? "protected" : item.pid}
+      </BoardText> : null}
+      <View style={[board.row, { width: sizes.cpu, gap: 8 }]}>
+        <BoardText colors={colors} style={{ width: 46, fontWeight: "700", textAlign: "right" }}>{row.cpu.toFixed(1)}%</BoardText>
+        {!chrome.compact ? <View style={board.grow}>
+          <BoardBar colors={colors} height={4} parts={[{ color: colors.accent, value: 100 * row.cpu / peakCpu }]} />
+        </View> : null}
+      </View>
+      {!chrome.compact ? <BoardText colors={colors} muted style={{ width: sizes.average, textAlign: "right", fontSize: 12 }}>
+        {averageLabel(row.min, row.max)}
+      </BoardText> : null}
+      <BoardText colors={colors} style={{ width: sizes.memory, textAlign: "right", fontWeight: "600" }}>{formatBytes(row.memory)}</BoardText>
+    </Pressable>;
   };
 
   return (
-    <Card
-      chrome={chrome}
-      title="Top processes"
-      subtitle={activePid === null ? "refreshing every 5s" : "paused"}
-    >
-      <View style={styles.rowWrap}>
-        {(["cpu", "memory"] as const).map((option) => (
-          <Pressable
-            key={option}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: sortBy === option }}
-            accessibilityLabel={`Sort by ${option}`}
-            onPress={() => setSortBy(option)}
-            style={{
-              paddingVertical: 6,
-              paddingHorizontal: 12,
-              borderRadius: 8,
-              borderWidth: 1,
-              borderColor: sortBy === option ? chrome.theme.colors.accent : palette.borderStrong,
-            }}
-          >
-            <Text style={sortBy === option ? styles.value : styles.muted}>
-              {option === "cpu" ? "By CPU" : "By memory"}
-            </Text>
-          </Pressable>
-        ))}
-        <View style={{ flex: 1 }} />
-        <Text style={styles.axis}>right-click a row</Text>
+    <BoardCard colors={colors} style={{ paddingHorizontal: 8, gap: 0 }}>
+      <View style={[board.row, { flexWrap: "wrap", paddingHorizontal: 8, marginBottom: 10 }]}>
+        <BoardText colors={colors} style={board.title}>Processes</BoardText>
+        <BoardSearch colors={colors} label="Filter by name or PID" value={search} onChange={(value) => setSearch(value.slice(0, 200))}
+          style={{ flexBasis: 220, flexShrink: 1 }} />
+        <BoardToggle colors={colors} label="Merge duplicates" checked={merge} onPress={() => { setMerge(!merge); setExpanded(null); }} />
+        {!chrome.compact ? <BoardText colors={colors} muted style={[board.caption, { marginLeft: "auto" }]}>right-click a row for more</BoardText> : null}
       </View>
-
-      {processes.error ? (
-        <Text style={styles.danger}>{(processes.error as Error).message}</Text>
-      ) : null}
-
-      {!chrome.compact ? (
-        <View style={[styles.processRow, { paddingVertical: 2 }]}>
-          <Text style={[styles.axis, { flex: 1 }]}>PROCESS</Text>
-          <Text style={[styles.axis, { width: 64 }]}>PID</Text>
-          <Text style={[styles.axis, { width: 56, textAlign: "right" }]}>CPU</Text>
-          <Text style={[styles.axis, { width: 52, textAlign: "right" }]}>AVG</Text>
-          <View style={{ width: 120 }} />
-          <Text style={[styles.axis, { width: 84, textAlign: "right" }]}>MEMORY</Text>
-        </View>
-      ) : null}
-
-      {items.map((item) => {
-        const active = item.pid === activePid;
-        const severity = severityOf(item.cpuPercent, 50, 80);
-        return (
-          <Pressable
-            key={item.pid}
-            accessibilityRole="button"
-            accessibilityLabel={`${item.name}, PID ${item.pid}, ${item.cpuPercent.toFixed(1)} percent CPU${
-              item.lifetimeCpuPercent === null ? "" : `, ${item.lifetimeCpuPercent.toFixed(0)} percent on average since it started`
-            }, ${formatBytes(item.memoryBytes)}. Opens actions.`}
-            accessibilityState={{ selected: active, disabled: item.guarded }}
-            disabled={item.guarded}
-            // A left click opens the same menu, so the actions are reachable
-            // without a right button — on a trackpad, or by keyboard focus.
-            onPress={(event) => open(item, event.nativeEvent.pageX, event.nativeEvent.pageY)}
-            {...contextMenuTriggers((x, y) => open(item, x, y))}
-            style={({ pressed }) => [
-              styles.processRow,
-              {
-                backgroundColor: active ? palette.border : "transparent",
-                opacity: item.guarded ? 0.45 : pressed ? 0.7 : 1,
-              },
-            ]}
-          >
-            <Text style={[styles.value, { flex: 1 }]} numberOfLines={1}>
-              {item.name}
-            </Text>
-            <Text style={[styles.muted, { width: 64 }]} numberOfLines={1}>
-              {item.guarded ? "protected" : item.pid}
-            </Text>
-            <Text
-              style={[
-                styles.value,
-                { width: 56, textAlign: "right", fontWeight: "600" },
-                severity === "good" ? null : { color: STATUS[severity] },
-              ]}
-            >
-              {item.cpuPercent.toFixed(1)}%
-            </Text>
-            {!chrome.compact ? (
-              <Text style={[styles.muted, { width: 52, textAlign: "right", fontVariant: ["tabular-nums"] }]}>
-                {item.lifetimeCpuPercent === null ? "—" : `${item.lifetimeCpuPercent.toFixed(0)}%`}
-              </Text>
-            ) : null}
-            <View
-              style={{
-                width: chrome.compact ? 48 : 120,
-                height: 5,
-                borderRadius: 3,
-                backgroundColor: palette.neutral,
-                overflow: "hidden",
-              }}
-            >
-              <View
-                style={{
-                  width: `${(item.cpuPercent / peakCpu) * 100}%`,
-                  height: "100%",
-                  borderRadius: 3,
-                  backgroundColor: severity === "good" ? palette.series[0] : STATUS[severity],
-                }}
-              />
-            </View>
-            <Text style={[styles.value, { width: 84, textAlign: "right" }]}>
-              {formatBytes(item.memoryBytes)}
-            </Text>
-          </Pressable>
-        );
-      })}
-
-      {!chrome.compact && items.length > 0 ? (
-        <Text style={styles.axis}>
-          AVG is CPU time over the process's whole life. Far below CPU means it became busy recently.
-        </Text>
-      ) : null}
-
+      {processes.error ? <BoardText colors={colors} style={{ color: colors.statusDanger, paddingHorizontal: 8 }}>{processes.error.message}</BoardText> : null}
+      <View style={[board.row, { gap: 10, minHeight: 28, paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border }]}>
+        {columns.map((column, index) => <React.Fragment key={column.id}>
+          {index === 1 && !chrome.compact ? <BoardText colors={colors} muted style={[board.caption, { width: 76 }]}>PID</BoardText> : null}
+          {chrome.compact && column.id === "average" ? null : <Pressable accessibilityRole="button"
+            accessibilityLabel={`Sort by ${column.label}`} onPress={() => sort(column.id)}
+            style={column.id === "name" ? board.grow : { width: sizes[column.id] }}>
+            <BoardText colors={colors} muted={sortBy !== column.id} style={[board.caption, {
+              fontWeight: sortBy === column.id ? "700" : "500", textAlign: column.id === "name" || column.id === "cpu" ? "left" : "right",
+            }]}>{column.label}{sortBy === column.id ? ascending ? " ↑" : " ↓" : ""}</BoardText>
+          </Pressable>}
+        </React.Fragment>)}
+      </View>
+      {shown.map((row) => <React.Fragment key={row.id}>
+        {renderRow(row)}
+        {row.group.length > 1 && expanded === row.id ? row.group.map((item) => renderRow({
+          id: String(item.pid), group: [item], name: item.name, cpu: item.cpuPercent, memory: item.memoryBytes,
+          min: item.lifetimeCpuPercent, max: item.lifetimeCpuPercent,
+        }, true)) : null}
+      </React.Fragment>)}
+      {processes.data && !shown.length ? <BoardText colors={colors} muted style={{ padding: 8 }}>No matching processes</BoardText> : null}
       {/* The menu is gone by the time an action finishes, so results land here. */}
       {investigate.isPending ? <Text style={styles.muted}>Gathering evidence…</Text> : null}
       {investigate.error ? (
@@ -253,7 +248,7 @@ export function ProcessesSection({
               : `PID ${signal.data.pid} exited.`}
         </Text>
       ) : null}
-    </Card>
+    </BoardCard>
   );
 }
 

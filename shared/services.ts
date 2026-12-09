@@ -21,6 +21,7 @@ export const PortSchema = z.object({
     })
     .nullable(),
   url: z.string().nullable(),
+  composeProject: z.string().optional(),
 });
 
 export const ServiceSchema = z.object({
@@ -32,6 +33,7 @@ export const ServiceSchema = z.object({
   source: z.enum(["agent", "agent-child", "docker", "listener"]),
   relevance: z.enum(["dev", "system"]),
   pid: z.number().nullable(),
+  agentRootPid: z.number().optional(),
 });
 
 export const readServices = defineRpc({

@@ -15,6 +15,7 @@ import { readMetrics, type Metrics } from "../shared/contracts";
 import { followAgents, type DirectoryAgent } from "./agent-directory";
 import { openMachineScreen } from "./compat";
 import { createMachineCard } from "./pill-card";
+import { createMachineWidget } from "./widget";
 import { pillReading, pillWorkspace, type PillReading } from "../shared/pill";
 import { STATUS } from "../shared/viz";
 
@@ -28,10 +29,10 @@ function loadReading(metrics: Metrics): PillReading {
   return pillReading(metrics.cpu.usagePercent, memory);
 }
 
-export function contributePills(client: PluginClientContext) {
+export function contributePills(client: PluginClientContext, openWidgetSettings?: () => void) {
   if (typeof client.addComposerPillItem !== "function") return contributeLegacyPills(client);
 
-  const card = createMachineCard(() => openMachineScreen(client), true);
+  const card = createMachineWidget(() => openMachineScreen(client), openWidgetSettings);
   function MachinePill({ host, openPopover }: PluginComposerPillItemProps) {
     const read = useRpc(readMetrics);
     const { data } = useQuery({

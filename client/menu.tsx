@@ -1,7 +1,6 @@
 import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
 import { useChromeStyles, type Chrome } from "./ui";
-import { paletteFor } from "../shared/viz";
 
 /**
  * A floating context menu, opened by right-click on desktop and by long-press on
@@ -27,6 +26,7 @@ export interface ContextMenuRequest {
   y: number;
   title?: string;
   items: ContextMenuItem[];
+  onDismiss?: () => void;
 }
 
 const OpenMenu = createContext<(request: ContextMenuRequest) => void>(() => {});
@@ -45,7 +45,7 @@ export function ContextMenuProvider({
   children: React.ReactNode;
 }) {
   const styles = useChromeStyles(chrome);
-  const palette = paletteFor(chrome.theme.colors.surface0);
+  const colors = chrome.theme.colors;
   const [request, setRequest] = useState<ContextMenuRequest | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const origin = useRef({ x: 0, y: 0 });
@@ -60,7 +60,10 @@ export function ContextMenuProvider({
     });
   }, []);
 
-  const close = useCallback(() => setRequest(null), []);
+  const close = useCallback(() => {
+    setRequest(null);
+    request?.onDismiss?.();
+  }, [request]);
 
   const position = useMemo(() => {
     if (!request) return { left: 0, top: 0 };
@@ -96,12 +99,12 @@ export function ContextMenuProvider({
                 width: MENU_WIDTH,
                 borderRadius: 12,
                 borderWidth: StyleSheet.hairlineWidth,
-                borderColor: palette.borderStrong,
-                backgroundColor: chrome.theme.colors.surface0,
+                borderColor: colors.border,
+                backgroundColor: colors.surface0,
                 paddingVertical: 6,
                 // The menu floats over content, so it needs a shadow to read as
                 // a layer rather than as part of the list.
-                shadowColor: "#000",
+                shadowColor: colors.foreground,
                 shadowOpacity: 0.4,
                 shadowRadius: 24,
                 shadowOffset: { width: 0, height: 12 },
@@ -132,7 +135,7 @@ export function ContextMenuProvider({
                     marginHorizontal: 6,
                     borderRadius: 8,
                     opacity: item.disabled ? 0.4 : 1,
-                    backgroundColor: pressed || hovered ? palette.border : "transparent",
+                    backgroundColor: pressed || hovered ? colors.surface2 : "transparent",
                   })}
                 >
                   <Text

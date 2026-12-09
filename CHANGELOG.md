@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0 - 2026-12-09
+
+### Added
+
+- On Paseo 0.20, choose Meters, History or Rings in the composer widget. The widget shows GPU readings and provides controls for GPU visibility and the refresh interval.
+- Overview switches the main chart between CPU, memory, swap, disk and GPUs with 5-minute, 15-minute and 1-hour ranges. The process table supports search, sorting and duplicate grouping.
+- Ports & services adds search, reachability filters and Compose groups. Docker groups containers by Compose project and offers separate confirmed cleanup for stopped containers, dangling images, unused images and build cache.
+
+### Fixed
+
+- The macOS daemon finds Homebrew's Docker CLI and recognizes Colima through the active Docker connection.
+
 ## 0.6.1 - 2026-12-07
 
 ### Changed

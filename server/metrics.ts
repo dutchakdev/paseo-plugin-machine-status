@@ -164,6 +164,7 @@ export const HISTORY_LIMIT = 90;
  * between its first and last sample instead of claiming a fixed window.
  */
 const history: HistorySample[] = [];
+const extendedHistory: HistorySample[] = [];
 
 export function appendHistory(sample: HistorySample, limit = HISTORY_LIMIT): HistorySample[] {
   history.push(sample);
@@ -173,6 +174,7 @@ export function appendHistory(sample: HistorySample, limit = HISTORY_LIMIT): His
 
 export function resetHistory(): void {
   history.length = 0;
+  extendedHistory.length = 0;
 }
 
 export type Extent = {
@@ -253,6 +255,7 @@ export function toHistorySample(metrics: Omit<Metrics, "history">): HistorySampl
     wiredBytes: metrics.memory.wiredBytes,
     compressedBytes: metrics.memory.compressedBytes,
     swapUsedBytes: metrics.swap.usedBytes,
+    diskUsedPercent: metrics.disk.totalBytes > 0 ? metrics.disk.usedPercent : undefined,
   };
 }
 
@@ -270,11 +273,23 @@ const EMPTY_DISK: Disk = {
 
 let pendingMetrics: Promise<Metrics> | undefined;
 
-export function readMetricsHandler(): Promise<Metrics> {
+export function readMetricsHandler(input: { extendedHistory?: boolean } = {}): Promise<Metrics> {
   pendingMetrics ??= collect()
-    .then((snapshot) => ({ ...snapshot, history: [...appendHistory(toHistorySample(snapshot))] }))
+    .then((snapshot) => {
+      const sample = toHistorySample(snapshot);
+      const bucket = (at: string) => Math.floor(Date.parse(at) / 10_000);
+      const previous = extendedHistory[extendedHistory.length - 1];
+      if (previous && bucket(previous.at) === bucket(sample.at)) extendedHistory.pop();
+      extendedHistory.push(sample);
+      if (extendedHistory.length > 360) extendedHistory.shift();
+      return { ...snapshot, history: [...appendHistory(sample)] };
+    })
     .finally(() => { pendingMetrics = undefined; });
-  return pendingMetrics;
+  if (!input.extendedHistory) return pendingMetrics;
+  return pendingMetrics.then((snapshot) => ({
+    ...snapshot,
+    history: [...extendedHistory.filter((sample) => sample.at < snapshot.history[0].at), ...snapshot.history],
+  }));
 }
 
 async function collect(): Promise<Omit<Metrics, "history">> {

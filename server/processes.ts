@@ -166,12 +166,17 @@ export function toEntries(table: readonly RawProcess[], guarded: ReadonlySet<num
   }));
 }
 
-export function sortEntries(entries: ProcessEntry[], sortBy: "cpu" | "memory"): ProcessEntry[] {
-  return [...entries].sort((left, right) =>
-    sortBy === "cpu"
-      ? right.cpuPercent - left.cpuPercent
-      : right.memoryBytes - left.memoryBytes,
-  );
+export function sortEntries(entries: ProcessEntry[], sortBy: ListInput["sortBy"], direction: ListInput["direction"] = "desc"): ProcessEntry[] {
+  const directionSign = direction === "asc" ? 1 : -1;
+  const compare = (left: ProcessEntry, right: ProcessEntry) => {
+    switch (sortBy) {
+      case "name": return left.name.localeCompare(right.name);
+      case "memory": return left.memoryBytes - right.memoryBytes;
+      case "average": return (left.lifetimeCpuPercent ?? -1) - (right.lifetimeCpuPercent ?? -1);
+      case "cpu": return left.cpuPercent - right.cpuPercent;
+    }
+  };
+  return [...entries].sort((left, right) => directionSign * compare(left, right) || left.pid - right.pid);
 }
 
 export function parseLinuxProcessStat(raw: string) {
@@ -244,12 +249,15 @@ function isAlive(pid: number): boolean {
 
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function listProcessesHandler({ sortBy, limit }: ListInput): Promise<ListOutput> {
+export async function listProcessesHandler({ sortBy, limit, direction, search }: ListInput): Promise<ListOutput> {
   const table = await readTable();
   const entries = toEntries(table, guardedPids(table, process.pid));
+  const needle = search?.trim().toLowerCase();
+  const matching = needle ? entries.filter((entry) =>
+    entry.name.toLowerCase().includes(needle) || String(entry.pid).includes(needle)) : entries;
   return {
     collectedAt: new Date().toISOString(),
-    items: sortEntries(entries, sortBy).slice(0, limit),
+    items: sortEntries(matching, sortBy, direction).slice(0, limit),
   };
 }
 

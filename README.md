@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.png" alt="Machine Status for Paseo. Every core counted, every agent named. The pill beside the chat reads 99% · 66%; its card shows CPU and memory with their trend and splits the busy CPU between two agents, Paseo, macOS and other processes; an agent reads the same through machine_status." width="920">
+  <img src="assets/machine-overview.png" alt="Machine Status Overview with CPU, memory, swap, disk and GPU readings, a history chart, and a process table." width="920">
 </p>
 
 <h1 align="center">paseo-plugin-machine-status</h1>
@@ -38,7 +38,7 @@ of the last ten seconds during which at least one task was stalled. Per-process
 CPU uses deltas from `/proc/<pid>/stat` when a recent sample exists and falls
 back to the lifetime average from `ps` on the first read.
 
-The GPU card in **Machine → Overview** shows each detected card separately.
+The GPU tiles in **Machine → Overview** show each detected card separately.
 On Linux, NVIDIA cards use `nvidia-smi` from the daemon's PATH and AMD cards
 use the `amdgpu` sysfs counters. They show utilisation, VRAM, temperature and
 power when the driver reports those readings. Other PCI graphics cards exposed
@@ -51,9 +51,13 @@ GPU readings refresh every three seconds while Overview is open and stop
 when paused. Missing readings are omitted. GPU monitoring runs with the
 daemon account's existing permissions.
 
-Docker uses the CLI and context available to the daemon account. On Linux,
-the tab supports container operations and logs. The engine service itself is
-managed on the host. Developer cache cleanup covers known locations under the
+Docker uses the daemon account's active Docker context and finds Homebrew's
+Docker CLI on macOS even when the daemon starts with a minimal PATH. The Docker
+tab shows containers, logs, images and disk usage for Colima and other reachable
+Docker engines. Start and Quit in the tab are available for a recognized desktop
+engine. Manage the Colima VM or the Linux Docker service on the host.
+
+Developer cache cleanup covers known locations under the
 daemon user's home, including Linux defaults for Go and pip. Custom cache paths
 and redirected paths on Linux are outside the cleanup allowlist.
 
@@ -126,16 +130,24 @@ flowchart LR
   M & A & E & R --> OS
 ```
 
-**Overview** — top to bottom: a header with a live indicator and a **Pause**
-control, a row of four stat tiles (CPU, memory, swap, disk) that expand into
-detail when tapped, CPU-over-time and memory-over-time charts, a per-device GPU card, a disk/swap/power
-card, the dev-cache scanner, and the process table.
+**Overview** shows CPU, memory, swap, disk and GPU tiles. Choose a tile to change
+the main chart and select **5m**, **15m** or **1h**. Search the process table by
+name or PID, sort by the column headers, and use **Merge duplicates** to review
+related processes together. An expanded group keeps each process's own actions.
+The lower cards show temperatures, Linux stall time or battery, disk and the
+developer-cache scanner.
 
-**Ports & services** — every listening socket on the left, and what is running on
-the right. Only the visible tab is mounted, so the port collection does not run
-while you are looking at the overview.
+**Ports & services** groups ports by Compose project, agents, Paseo, local models
+and other services. Search by port, process or project, and switch between
+**Reachable** and **Loopback only**. Use **System ports** to include OS listeners.
+**Running apps** groups background processes under the agents that started them.
+The live control in each tab pauses its automatic updates.
 
 ## The pill above the composer
+
+<p align="center">
+  <img src="assets/machine-widget.png" alt="Machine widget in Meters, History and Rings layouts." width="920">
+</p>
 
 The dashboard answers "what is this machine doing" when you go and ask. The pill
 answers it without being asked: two percentages beside the message box, CPU in
@@ -150,11 +162,23 @@ cannot be read shows as `—` rather than as zero.
 On Paseo 0.20, pills share a host reading, refreshed every ten seconds while
 Paseo keeps a composer open. This can include workspaces kept under another
 screen. Older clients also show the indicator beside existing chats.
-Pressing the pill opens a compact card instead of leaving the chat: both
-readings with their recent trend and their severity in words, who the busy CPU
-belongs to, the three processes using the most CPU right now, and any
-development ports held by an agent or by a process an agent started. **Open Machine** at the bottom leads to
-the full tab. On a phone the card is a bottom sheet.
+Press the pill on Paseo 0.20 to open the Machine widget. Open **Machine widget
+settings** using the gear in the widget footer or on the Machine screen's tab bar.
+The same page is available under **Settings → Plugins → Machine Status → Machine
+widget**. Settings are saved per Paseo client and plugin installation, with a sample
+preview as you make changes.
+
+| Layout | What it shows |
+| --- | --- |
+| **Meters** | CPU and memory meters, a CPU ownership breakdown, one row per GPU, and the top three CPU processes. |
+| **History** | A stacked CPU history with memory and GPU tiles for the last 60 seconds, plus the top CPU processes. GPU and CPU ownership history fill while the widget is open. |
+| **Rings** | Select a CPU, memory, or GPU ring to see the corresponding details. NVIDIA drivers that support process monitoring on Linux also report per-process VRAM and utilisation when available. |
+
+Under **GPUs in the widget**, choose **All**, **Busiest only**, or **Hide**.
+The **Refresh every** setting is 1, 2, or 5 seconds. GPU samples share the daemon's
+two-second cache, and process and CPU attribution update at most every three
+seconds. The **Open Machine** icon opens the dashboard for full metrics, GPU details,
+process controls and ports. On a phone the widget opens as a bottom sheet.
 
 ## Reading the dashboard
 
@@ -232,46 +256,17 @@ is stored, logged or sent to the app.
 
 ## History and the charts
 
-The daemon adds one history sample when it collects metrics. Concurrent reads
-share the same sample. History covers the time clients requested readings,
-which is why every chart caption reports the real span
-between its first and last sample ("last 4 min") instead of claiming a fixed
-window. The buffer holds 90 samples and lives in the daemon subprocess, so
-closing and reopening the tab does not lose it.
-
-React Native has no SVG, and a Paseo client bundle may import only `react`,
-`react-native`, `@tanstack/react-query`, `zod` and `@getpaseo/plugin`. Every chart
-here is therefore built from `View`s: lines and areas are a column per sample, and
-the disk ring is a **meter**. The meter is not a consolation prize — for a single
-ratio against a limit it is the better form, and a donut comparing close values is
-a documented anti-pattern.
+Concurrent reads share a sample. The daemon retains the latest 90 samples and
+keeps one sample per ten seconds for up to an hour. Collection takes place as
+clients request readings. The selected chart window leaves unsampled time
+blank. GPU and CPU ownership history accumulate while Overview is open.
+The charts use the current Paseo theme on desktop, web and mobile.
 
 ### Colour
 
-<p align="center">
-  <img src="docs/preview.png" alt="The dashboard drawn from sample data: KPI tiles, a CPU usage chart, memory breakdown and disk usage" width="920">
-</p>
-
-<p align="center"><sub>Generated by <code>npm run preview</code> from sample data and the plugin&apos;s own palette, thresholds and chart geometry, so the colours cannot drift from the code.</sub></p>
-
-Chrome (backgrounds, text, borders) comes from Paseo's six theme tokens. Series
-colour does not: a categorical hue has to stay the same hue across themes or it
-stops identifying anything. Paseo never says which theme is active, so the plugin
-measures the relative luminance of `surface0` and picks the matching column.
-
-Both columns are the reference categorical order and were checked with the
-validator against their own surface — not chosen by eye:
-
-| Check | Dark | Light |
-| ----- | ---- | ----- |
-| Worst adjacent CVD ΔE | 8.4 | 9.1 |
-| Worst adjacent normal-vision ΔE | 19.8 | 22.9 |
-| Contrast vs surface | all ≥ 3:1 | aqua and yellow under 3:1 |
-
-The light-mode shortfall is covered by the relief rule: every series carries a
-visible label and value, so nothing is identified by colour alone. Status colours
-(warning, critical) are a separate fixed set and always ship beside a word —
-`High`, `Critical` — never as hue on its own.
+The expanded screen and widget take their surfaces, text, borders and chart
+colours from the active Paseo theme. Labels and values identify readings in
+each theme.
 
 ## Ports & services
 
@@ -347,30 +342,22 @@ name.
 
 ## Docker
 
+<p align="center">
+  <img src="assets/machine-docker.png" alt="Docker tab with Compose groups, disk usage, cleanup actions and images." width="920">
+</p>
+
 The third tab manages the container engine and what runs on it.
 
-**The engine itself.** The card at the top separates three states, because they
-need different offers: running shows the server version and a guarded `Quit`,
-stopped shows a **Start** button, and missing says which app to install and shows
-no button at all. Starting is a launch rather than a daemon command — Docker
-Desktop brings up its own VM over tens of seconds — so the panel polls every 3
-seconds instead of 10 until the daemon answers.
+The top row shows the engine, version, running container count and disk usage.
+Use the search field to find a container, image or published port. Expand
+a Compose group for its containers or use the group controls to restart or stop
+its running containers. Right-click a container for logs, restart, stop or
+remove. Start a stopped container from its row.
 
-**Containers.** Right-click any row for logs, `Open http://127.0.0.1:<port>` for
-each published port, restart, stop, start and remove. Destructive actions confirm
-in a second menu.
-
-**Disk.** `docker system df` broken out by images, containers, volumes and build
-cache, each with what it reclaims. Two prune actions are offered and both are
-narrow on purpose:
-
-- stopped containers
-- **dangling** images only, never `-a`, which would delete every image without a
-  running container and cost gigabytes of re-pulling
-
-Volumes are never offered. They are usually the largest reclaimable number on a
-development machine and they hold container data, so the panel labels that number
-`but this is container data` and gives it no button.
+**Free up space** offers separate actions for unused build cache, unused images,
+stopped containers and dangling images. Each action asks for confirmation.
+Unused images include tagged images with no container reference. Docker volumes
+are shown with **keeps data** and have no cleanup action.
 
 ## Quick actions
 

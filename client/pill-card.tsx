@@ -1,5 +1,4 @@
 import { useRpc, type PluginButtonContentProps } from "@getpaseo/plugin/client";
-import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import React, { useMemo } from "react";
 import { StyleSheet, Text, View, type TextStyle } from "react-native";
@@ -16,6 +15,9 @@ import { ActionButton, useChromeStyles, type Chrome } from "./ui";
 /** Enough samples to read a trend in a card a few hundred points wide. */
 const SLOTS = 24;
 const TABULAR: TextStyle = { fontVariant: ["tabular-nums"] };
+const cardStyles = StyleSheet.create({
+  detail: { flexShrink: 1, minWidth: 0, textAlign: "right" },
+});
 
 /**
  * The pill's popover: more than the two numbers, far less than the tab.
@@ -29,7 +31,7 @@ const TABULAR: TextStyle = { fontVariant: ["tabular-nums"] };
  * Metrics and services share their query keys with the tab, so a card opened
  * after the tab paints from cache. Polling runs only while the card is open.
  */
-export function createMachineCard(openMachine: () => void, bounded = false) {
+export function createMachineCard(openMachine: () => void) {
   return function MachineCard({ theme, host, layout, close }: Pick<PluginButtonContentProps, "theme" | "host" | "layout" | "close">) {
     const chrome: Chrome = { theme, compact: true };
     const styles = useChromeStyles(chrome);
@@ -70,9 +72,6 @@ export function createMachineCard(openMachine: () => void, bounded = false) {
     );
     const ports = useMemo(() => agentPorts(services.data?.ports ?? []), [services.data]);
 
-    // A popover sizes to its content; without a width the sparkbars collapse.
-    // On compact layouts the card is a bottom sheet and takes the sheet's width.
-    const frame = layout.compact ? { alignSelf: "stretch" as const, gap: 12 } : { width: 300, gap: 12 };
     const divider = <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: palette.border }} />;
     const openTab = () => {
       close();
@@ -82,7 +81,7 @@ export function createMachineCard(openMachine: () => void, bounded = false) {
     const data = metrics.data;
     const action = <ActionButton chrome={chrome} label="Open Machine" variant="ghost" onPress={openTab} />;
 
-    const footer = data && [
+    const summary = data && [
       `Disk ${formatPercent(data.disk.usedPercent)}`,
       data.power.percent !== null
         ? `Battery ${formatPercent(data.power.percent)}${data.power.source === "ac" ? " on AC" : ""}`
@@ -158,7 +157,7 @@ export function createMachineCard(openMachine: () => void, bounded = false) {
         ) : null}
 
         {divider}
-        <Text style={styles.muted}>{footer}</Text>
+        <Text style={styles.muted}>{summary}</Text>
       </>
     ) : (
       <Text style={metrics.error ? styles.danger : styles.muted}>
@@ -166,19 +165,8 @@ export function createMachineCard(openMachine: () => void, bounded = false) {
       </Text>
     );
 
-    if (bounded) {
-      return (
-        <View style={[frame, { padding: 12, flexShrink: 1 }]}>
-          <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 12 }}>
-            {body}
-          </ScrollView>
-          {action}
-        </View>
-      );
-    }
-
     return (
-      <View style={frame}>
+      <View style={{ alignSelf: "stretch", gap: 12, width: layout.compact ? undefined : 300 }}>
         {body}
         {action}
       </View>
@@ -209,7 +197,7 @@ function Reading({
     <View style={{ gap: 6 }}>
       <View style={styles.row}>
         <Text style={[styles.cardTitle, { color }]}>{label}</Text>
-        <Text numberOfLines={1} style={styles.muted}>
+        <Text numberOfLines={1} style={[styles.muted, cardStyles.detail]}>
           {detail}
         </Text>
       </View>

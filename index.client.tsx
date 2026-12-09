@@ -1,14 +1,26 @@
-import type { PluginClientContext } from "@getpaseo/plugin/client";
-import { openMachineScreen, registerMachineScreen, supportsScreenParams } from "./client/compat";
+import { useSettings, type PluginClientContext } from "@getpaseo/plugin/client";
+import React from "react";
+import { openMachineScreen, registerMachineScreen, supportsScreenParams, type MachineScreenProps } from "./client/compat";
 import { contributePills } from "./client/pill";
 import { MachineStatusSurface } from "./client/status";
+import { MachineWidgetSettings } from "./client/widget-settings";
+import { widgetSettings } from "./client/widget-model";
 
 /**
  * The app half of the plugin: the Machine screen, the ways into it from the
  * sidebar and the Command Center, and the load pill beside each agent's composer.
  */
 export default function contribute(client: PluginClientContext) {
-  registerMachineScreen(client, MachineStatusSurface);
+  const supportsSettings = typeof useSettings === "function" && typeof client.addSettingsScreen === "function";
+  const removeSettings = supportsSettings
+    ? client.addSettingsScreen({ id: widgetSettings.id, title: "Machine widget", icon: "Settings", Component: MachineWidgetSettings })
+    : undefined;
+  const openWidgetSettings = supportsSettings && typeof client.openSettings === "function"
+    ? () => client.openSettings(widgetSettings.id)
+    : undefined;
+  registerMachineScreen(client, function MachineScreen(props: MachineScreenProps) {
+    return <MachineStatusSurface {...props} openWidgetSettings={openWidgetSettings} />;
+  });
 
   client.addCommandCenterItem({
     id: "open-machine-status",
@@ -46,5 +58,9 @@ export default function contribute(client: PluginClientContext) {
     });
   }
 
-  return contributePills(client);
+  const removePills = contributePills(client, openWidgetSettings);
+  return () => {
+    removePills();
+    removeSettings?.();
+  };
 }

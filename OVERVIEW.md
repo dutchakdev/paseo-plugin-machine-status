@@ -2,8 +2,8 @@ Machine Status shows what the daemon's machine is doing while your agents work, 
 
 ## What you get
 
-- **Machine screen**, opened from the sidebar or ⌘K. Overview has stat tiles that expand into detail, CPU and memory charts, per-device GPU readings, a dev-cache scanner, and a process table. Ports & services lists listening ports and what runs behind them. Docker shows the engine, containers and disk usage.
-- **Load pill** beside every agent's composer with CPU utilisation and memory pressure on macOS, or used RAM on Linux. Pressing it opens a compact card with the trend, the cores each agent keeps busy, the top CPU processes, and the development ports held by agents, so you can tell whether the machine is the problem without leaving the chat.
+- **Machine screen**, opened from the sidebar or ⌘K. Overview has selectable CPU, memory, swap, disk and GPU charts, a searchable process table and a dev-cache scanner. Ports & services groups listening ports and running apps with filters for reachability. Docker groups containers by Compose project and shows disk use and cleanup controls.
+- **Machine widget** beside every agent's composer with CPU utilisation and memory pressure on macOS, or used RAM on Linux. In Paseo 0.20, choose Meters, History or Rings in the plugin's settings. The widget shows the detected GPUs with driver-reported metrics, and you can choose which GPUs to display and how often to refresh.
 - **Who is using the CPU**, in the card and on the Overview: each agent, Paseo, the operating system and the rest, in cores. Processes an agent left running outside its tree still count as that agent's.
 - **Per-core bars** with efficiency and performance cores apart, and a line that reads the pattern: a single-threaded step, background work, or a saturated machine.
 - **Agent tools** on Paseo 0.14 and newer: `machine_status` gives an agent the machine's state, its own share and a line of guidance before heavy work; `machine_explain_process` explains one PID.
@@ -27,7 +27,7 @@ Machine Status shows what the daemon's machine is doing while your agents work, 
 
 - **Dev caches**: only a fixed list of caches that their tools recreate (npm, pnpm, Yarn, Bun, Turbo, Xcode DerivedData, Cargo, Go, pip, uv). The client sends a cache id, never a path; each path must resolve below your home directory, and only its contents are removed.
 - **Processes**: SIGTERM first, and force kill only as a separate confirmed step. Paseo and its parent processes are protected and checked again on every kill.
-- **Docker**: start, stop, restart and remove containers, quit or start the desktop engine on macOS, and prune stopped containers and dangling images. Volumes are never pruned.
+- **Docker**: start, stop, restart and remove containers, quit or start recognized desktop engines on macOS, and reclaim unused build cache, images and stopped containers with confirmation. Volumes keep their data.
 
 Collection runs on the selected daemon. Metrics appear in connected Paseo clients. When agent tools are enabled, their results are visible to the calling agent and its model provider.
 

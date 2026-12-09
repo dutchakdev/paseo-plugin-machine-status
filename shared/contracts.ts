@@ -82,6 +82,7 @@ export const HistorySampleSchema = z.object({
   wiredBytes: z.number(),
   compressedBytes: z.number(),
   swapUsedBytes: z.number(),
+  diskUsedPercent: z.number().optional(),
 });
 
 export const MetricsSchema = z.object({
@@ -102,7 +103,7 @@ export const MetricsSchema = z.object({
 
 export const readMetrics = defineRpc({
   name: "metrics.read",
-  input: z.object({}),
+  input: z.object({ extendedHistory: z.boolean().optional() }),
   output: MetricsSchema,
 });
 
@@ -165,8 +166,10 @@ export const ProcessSchema = z.object({
 export const listProcesses = defineRpc({
   name: "processes.list",
   input: z.object({
-    sortBy: z.enum(["cpu", "memory"]).default("cpu"),
+    sortBy: z.enum(["cpu", "memory", "average", "name"]).default("cpu"),
     limit: z.number().int().min(1).max(50).default(8),
+    direction: z.enum(["asc", "desc"]).optional(),
+    search: z.string().max(200).optional(),
   }),
   output: z.object({
     collectedAt: z.string(),
