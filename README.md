@@ -274,13 +274,15 @@ each theme.
 
 ## Ports & services
 
+<p align="center">
+  <img src="assets/machine-ports.png" alt="Ports &amp; services in Zinc with listening ports grouped by Compose project and agent, reachability filters, and running apps." width="920">
+</p>
+
 ### Where the port list comes from
 
-`netstat` sees every listener on the machine; `lsof` sees only what this user may
-inspect. On this machine that is 56 sockets against 39. So `netstat` defines the
-list and `lsof` fills in the process — a root-owned port is reported as belonging
-to another user rather than quietly dropped, and the count of those appears as a
-note under the service list.
+On macOS, `netstat` lists listeners and `lsof` fills in process details when the
+daemon account can inspect them. On Linux, `ss` supplies both. Ports without a
+visible owner stay in the list, and the plugin reports their count.
 
 The dot beside each port is computed from the bind address, not guessed from the
 port number: a wildcard bind (`*`, `0.0.0.0`, `::`) is reachable from the network,
@@ -442,10 +444,10 @@ starts without the tools.
 npm run check                         # typecheck, then the tests
 paseo plugin reload machine-status    # source edits need an explicit reload
 paseo plugin logs machine-status
-npm run preview                       # regenerates docs/preview.svg from the real palette
-npm run banner                        # regenerates docs/banner.svg, the README's opening image
-./scripts/preview-png.sh [banner]     # renders docs/preview.svg (or banner.svg) to PNG at 2x
 ```
+
+The README and plugin manifest use screenshots from Paseo in the built-in Zinc
+theme with sample data. Capture them in 16:9 so they fit the catalog gallery.
 
 Tests cover the command-output parsers against captured real output (including
 `os.cpus()` tick pairs, `ioreg` core clusters and `ps -E` lines with the
