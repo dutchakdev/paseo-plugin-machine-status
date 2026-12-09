@@ -285,6 +285,7 @@ describe("rolling history", () => {
       wiredBytes: 2,
       compressedBytes: 3,
       swapUsedBytes: 1,
+      diskUsedPercent: 14,
     });
   });
 });

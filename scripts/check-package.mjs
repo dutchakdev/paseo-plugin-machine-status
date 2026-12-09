@@ -22,6 +22,9 @@ export function inspectPackage({ files, manifest, overview, sourceManifest }) {
   if (JSON.stringify(manifest) !== JSON.stringify(sourceManifest)) problems.push("paseo-plugin.json differs from the source manifest");
   // The plugin directory resolves the manifest icon inside the tarball.
   if (manifest?.icon && !files.includes(manifest.icon)) problems.push(`missing ${manifest.icon}, the manifest icon`);
+  for (const media of manifest?.media ?? []) {
+    if (!media.startsWith("https://") && !files.includes(media)) problems.push(`missing ${media}, a manifest media file`);
+  }
   if (overview !== undefined && OVERVIEW_COMMANDS.test(overview)) problems.push("OVERVIEW.md contains an install command");
   return problems;
 }

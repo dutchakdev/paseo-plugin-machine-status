@@ -10,6 +10,8 @@ export const DockerContainerSchema = z.object({
   status: z.string(),
   ports: z.array(z.number()),
   running: z.boolean(),
+  composeProject: z.string().optional(),
+  composeService: z.string().optional(),
 });
 
 export const DockerUsageRowSchema = z.object({
@@ -43,7 +45,7 @@ export const EngineSchema = z.object({
   /** `missing` means no engine is installed at all, not merely stopped. */
   state: z.enum(["running", "stopped", "missing"]),
   version: z.string().nullable(),
-  /** The app this panel can launch, when it found one. */
+  /** Display name of the engine selected by the Docker context, when recognized. */
   app: z.string().nullable(),
 });
 
@@ -58,6 +60,7 @@ export const readDocker = defineRpc({
     containers: z.array(DockerContainerSchema),
     images: z.array(DockerImageSchema),
     usage: z.array(DockerUsageRowSchema),
+    targetToken: z.string().optional(),
     notes: z.array(z.string()),
   }),
 });
@@ -94,7 +97,10 @@ export const controlContainer = defineRpc({
 
 export const pruneDocker = defineRpc({
   name: "docker.prune",
-  input: z.object({ target: z.enum(["containers", "images"]) }),
+  input: z.object({
+    target: z.enum(["containers", "images", "unused-images", "build-cache"]),
+    targetToken: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  }),
   output: z.object({ ok: z.boolean(), reclaimedBytes: z.number(), error: z.string().nullable() }),
 });
 
@@ -102,3 +108,4 @@ export type DockerContainer = z.output<typeof DockerContainerSchema>;
 export type DockerImage = z.output<typeof DockerImageSchema>;
 export type DockerEngine = z.output<typeof EngineSchema>;
 export type DockerUsageRow = z.output<typeof DockerUsageRowSchema>;
+export type DockerPruneTarget = z.output<typeof pruneDocker.input>["target"];

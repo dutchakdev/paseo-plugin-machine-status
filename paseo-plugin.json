@@ -1,5 +1,11 @@
 {
   "id": "machine-status",
   "icon": "assets/icon.png",
+  "media": [
+    "assets/machine-overview.png",
+    "assets/machine-widget.png",
+    "assets/machine-ports.png",
+    "assets/machine-docker.png"
+  ],
   "requirements": { "paseo": ">=0.11.0" }
 }

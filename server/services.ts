@@ -4,7 +4,7 @@ import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import type { z } from "zod";
 import { describeError, tryRun } from "./exec";
 import { envAgentRoots, listAgents, matchAgentRoots, ownersByPid, readAgentIds, type AgentRef, type AgentRoot } from "./attribution";
-import { DOCKER } from "./docker";
+import { tryDocker } from "./docker-cli";
 import { ancestorsOf, cwdOf, readTable, type RawProcess } from "./processes";
 
 // Agent-root matching moved beside the CPU attribution that shares it.
@@ -104,17 +104,18 @@ export interface DockerContainer {
   name: string;
   image: string;
   ports: number[];
+  composeProject?: string;
 }
 
 export function parseDockerPs(raw: string): DockerContainer[] {
   const containers: DockerContainer[] = [];
   for (const line of raw.split("\n")) {
-    const [name, image, ports] = line.split("\t");
+    const [name, image, ports, composeProject] = line.split("\t");
     if (!name || !image) continue;
     const published = new Set<number>();
     // "0.0.0.0:5653->5432/tcp, [::]:5653->5432/tcp" — only the published side matters.
     for (const match of (ports ?? "").matchAll(/:(\d+)->/g)) published.add(Number(match[1]));
-    containers.push({ name, image, ports: [...published].sort((a, b) => a - b) });
+    containers.push({ name, image, ports: [...published].sort((a, b) => a - b), ...(composeProject ? { composeProject } : {}) });
   }
   return containers;
 }
@@ -200,7 +201,7 @@ export async function readServicesHandler(
     linux ? null : tryRun("/usr/sbin/lsof", ["-iTCP", "-sTCP:LISTEN", "-P", "-n", "+c", "0", "-Fpcn"], 8_000),
     linux ? null : tryRun("/usr/sbin/lsof", ["-iUDP", "-P", "-n", "+c", "0", "-Fpcn"], 8_000),
     readTable(),
-    tryRun(DOCKER, ["ps", "--format", "{{.Names}}\t{{.Image}}\t{{.Ports}}"], 4_000),
+    tryDocker(["ps", "--format", '{{.Names}}\t{{.Image}}\t{{.Ports}}\t{{.Label "com.docker.compose.project"}}'], 4_000),
     linux ? tryRun("ss", ["-H", "-lntup"], 8_000) : null,
   ]);
   const ss = parseSs(ssRaw ?? "");
@@ -331,6 +332,7 @@ export async function readServicesHandler(
         home,
       }),
       attribution,
+      composeProject: attribution?.kind === "docker" ? container?.composeProject : undefined,
       url: httpUrlFor({ protocol: listener.protocol, scope, port: listener.port }),
     });
   }
@@ -372,6 +374,7 @@ export async function readServicesHandler(
         source: "agent-child",
         relevance: "dev",
         pid: child.pid,
+        agentRootPid: root.pid,
       });
     }
   }

@@ -1,4 +1,9 @@
+import { createHash } from "node:crypto";
 import type { z } from "zod";
+import { realpath, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { isAbsolute, join, relative } from "node:path";
+import { findDockerCli, requireDockerCli } from "./docker-cli";
 import { describeError, run, runStreams, tryRun } from "./exec";
 import type {
   controlContainer,
@@ -20,8 +25,7 @@ type EngineInput = z.output<typeof controlEngine.input>;
 type LogsInput = z.output<typeof readContainerLogs.input>;
 type ImageInput = z.output<typeof removeImage.input>;
 
-export const DOCKER = process.platform === "linux" ? "docker" : "/usr/local/bin/docker";
-const PS_FORMAT = "{{.ID}}\t{{.Names}}\t{{.Image}}\t{{.State}}\t{{.Status}}\t{{.Ports}}";
+const PS_FORMAT = '{{.ID}}\t{{.Names}}\t{{.Image}}\t{{.State}}\t{{.Status}}\t{{.Ports}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.service"}}';
 
 /**
  * Docker reports sizes in SI units in `system df` (`5.874GB`) and binary units in
@@ -48,7 +52,7 @@ export function parseDockerSize(value: string): number {
 export function parseContainers(raw: string): DockerContainer[] {
   const containers: DockerContainer[] = [];
   for (const line of raw.split("\n")) {
-    const [id, name, image, state, status, ports] = line.split("\t");
+    const [id, name, image, state, status, ports, composeProject, composeService] = line.split("\t");
     if (!id || !name) continue;
     const published = new Set<number>();
     // "0.0.0.0:5653->5432/tcp, [::]:5653->5432/tcp" — the published side is what
@@ -62,6 +66,8 @@ export function parseContainers(raw: string): DockerContainer[] {
       status: status ?? "",
       ports: [...published].sort((left, right) => left - right),
       running: state === "running",
+      ...(composeProject ? { composeProject } : {}),
+      ...(composeService ? { composeService } : {}),
     });
   }
   return containers;
@@ -109,51 +115,78 @@ export function parseImages(raw: string): DockerImage[] {
   return images;
 }
 
-/** The desktop apps this panel knows how to launch, in the order it prefers them. */
-const ENGINE_APPS = ["Docker", "OrbStack", "Rancher Desktop"];
+const DESKTOP_SOCKETS = {
+  Docker: [".docker/run/docker.sock"],
+  OrbStack: [".orbstack/run/docker.sock"],
+  "Rancher Desktop": [".rd/docker.sock"],
+};
+type DesktopApp = keyof typeof DESKTOP_SOCKETS;
 
-async function installedApp(): Promise<string | null> {
-  if (process.platform !== "darwin") return null;
-  for (const app of ENGINE_APPS) {
-    if (await tryRun("/bin/test", ["-d", `/Applications/${app}.app`], 2_000).then((r) => r !== null)) {
-      return app;
-    }
+export function engineForSocket(socket: string, home: string, colimaHome: string): DesktopApp | "Colima" | null {
+  const colimaPath = relative(colimaHome, socket);
+  if (/^(?:[\w][\w.-]*\/)?docker\.sock$/.test(colimaPath)) return "Colima";
+  return (Object.keys(DESKTOP_SOCKETS) as DesktopApp[]).find((app) =>
+    DESKTOP_SOCKETS[app].some((path) => join(home, path) === socket)) ?? null;
+}
+
+async function selectedEngine(cli: string | null): Promise<{ label: string | null; desktopApp: DesktopApp | null }> {
+  if (process.platform !== "darwin") return { label: null, desktopApp: null };
+  const home = homedir();
+  // DOCKER_CONTEXT overrides DOCKER_HOST. Otherwise an explicit host wins over the saved context.
+  const endpoint = (!process.env.DOCKER_CONTEXT && process.env.DOCKER_HOST)
+    || (cli ? (await tryRun(cli, ["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], 2_000))?.trim() : undefined);
+  const socket = endpoint?.startsWith("unix://") ? endpoint.slice("unix://".length) : null;
+  const colimaHome = process.env.COLIMA_HOME && isAbsolute(process.env.COLIMA_HOME)
+    ? process.env.COLIMA_HOME : join(home, ".colima");
+  const canonicalSocket = socket && isAbsolute(socket) ? await realpath(socket).catch(() => socket) : null;
+  const label = (socket && isAbsolute(socket) ? engineForSocket(socket, home, colimaHome) : null)
+    ?? (canonicalSocket ? engineForSocket(canonicalSocket, home, colimaHome) : null);
+  if (label === "Colima") return { label, desktopApp: null };
+
+  const installed = async (app: DesktopApp) =>
+    await stat(`/Applications/${app}.app`).then((entry) => entry.isDirectory(), () => false);
+  if (label) return { label, desktopApp: await installed(label) ? label : null };
+  // The default socket can point to the only installed desktop app when the app is stopped.
+  if ((!cli && !endpoint) || (socket === "/var/run/docker.sock" && canonicalSocket === socket)) {
+    const candidates = (await Promise.all((Object.keys(DESKTOP_SOCKETS) as DesktopApp[])
+      .map(async (app) => await installed(app) ? app : null))).filter((app) => app !== null);
+    if (candidates.length === 1) return { label: candidates[0], desktopApp: candidates[0] };
   }
-  return null;
+  return { label: null, desktopApp: null };
 }
 
 /**
  * Distinguishes "no engine installed" from "installed but not running". Only the
  * second one is worth offering a Start button for.
  */
-export async function readEngine(): Promise<DockerEngine> {
-  const version = await tryRun(DOCKER, ["version", "--format", "{{.Server.Version}}"], 5_000);
-  const app = await installedApp();
-  const canManageService = process.platform !== "linux";
-  if (version !== null && version.trim().length > 0) {
-    return { canManageService, state: "running", version: version.trim(), app };
-  }
-  const cli = process.platform === "linux"
-    ? await tryRun(DOCKER, ["--version"], 2_000)
-    : await tryRun("/bin/test", ["-x", DOCKER], 2_000);
-  if (app === null && cli === null) return { canManageService, state: "missing", version: null, app: null };
-  return { canManageService, state: "stopped", version: null, app };
+export async function readEngine(cli?: string | null): Promise<DockerEngine> {
+  if (cli === undefined) cli = await findDockerCli();
+  const [version, target] = await Promise.all([
+    cli ? tryRun(cli, ["version", "--format", "{{.Server.Version}}"], 5_000) : null,
+    selectedEngine(cli),
+  ]);
+  const canManageService = target.desktopApp !== null;
+  const app = target.label;
+  if (version?.trim()) return { canManageService, state: "running", version: version.trim(), app };
+  const hasCli = cli !== null && (process.platform === "darwin" || await tryRun(cli, ["--version"], 2_000) !== null);
+  return { canManageService, state: hasCli || app ? "stopped" : "missing", version: null, app };
 }
 
 export async function readDockerHandler(): Promise<ReadOutput> {
   const collectedAt = new Date().toISOString();
-  const engine = await readEngine();
+  const cli = await findDockerCli();
+  const engine = await readEngine(cli);
 
-  if (engine.state !== "running") {
+  if (cli === null || engine.state !== "running") {
     return {
       engine,
       available: false,
       reason:
         engine.state === "missing"
-          ? "No container engine is installed on this machine."
-          : process.platform === "linux"
-            ? "Docker CLI found. Check the engine, context and daemon user permissions."
-            : `${engine.app ?? "The container engine"} is installed but not running.`,
+          ? "Docker CLI and engine were not found on the Paseo host."
+          : engine.canManageService
+            ? `${engine.app} is installed but not running.`
+            : `${engine.app ?? "Docker"} is unreachable. Check the engine, Docker context and daemon user permissions.`,
       collectedAt,
       containers: [],
       images: [],
@@ -162,10 +195,12 @@ export async function readDockerHandler(): Promise<ReadOutput> {
     };
   }
 
+  const target = await dockerCommandTarget(cli);
+  const targetArgs = target?.args ?? [];
   const [psRaw, dfRaw, imagesRaw] = await Promise.all([
-    tryRun(DOCKER, ["ps", "-a", "--format", PS_FORMAT], 10_000),
-    tryRun(DOCKER, ["system", "df"], 15_000),
-    tryRun(DOCKER, ["images", "--format", "{{.ID}}\t{{.Repository}}:{{.Tag}}\t{{.Size}}\t{{.CreatedSince}}"], 10_000),
+    tryRun(cli, [...targetArgs, "ps", "-a", "--format", PS_FORMAT], 10_000),
+    tryRun(cli, [...targetArgs, "system", "df"], 15_000),
+    tryRun(cli, [...targetArgs, "images", "--format", "{{.ID}}\t{{.Repository}}:{{.Tag}}\t{{.Size}}\t{{.CreatedSince}}"], 10_000),
   ]);
 
   const containers = parseContainers(psRaw ?? "");
@@ -188,6 +223,7 @@ export async function readDockerHandler(): Promise<ReadOutput> {
     containers,
     images: parseImages(imagesRaw ?? ""),
     usage,
+    ...(target ? { targetToken: target.token } : {}),
     notes,
   };
 }
@@ -198,8 +234,8 @@ export async function readDockerHandler(): Promise<ReadOutput> {
  * has been asked and the panel polls until the daemon answers.
  */
 export async function controlEngineHandler({ action }: EngineInput) {
-  if (process.platform === "linux") return { ok: false, error: "Manage the Docker service on the Linux host." };
-  const app = (await installedApp()) ?? "Docker";
+  const { desktopApp: app, label } = await selectedEngine(await findDockerCli());
+  if (!app) return { ok: false, error: `Manage ${label ?? "the Docker service"} on the host.` };
   try {
     if (action === "start") {
       await run("/usr/bin/open", ["-a", app], 15_000);
@@ -216,7 +252,7 @@ export async function controlEngineHandler({ action }: EngineInput) {
 export async function readContainerLogsHandler({ id, lines }: LogsInput) {
   try {
     const { stdout, stderr } = await runStreams(
-      DOCKER,
+      await requireDockerCli(),
       ["logs", "--tail", String(lines), "--timestamps", id],
       20_000,
     );
@@ -228,7 +264,7 @@ export async function readContainerLogsHandler({ id, lines }: LogsInput) {
 
 export async function removeImageHandler({ id }: ImageInput) {
   try {
-    await run(DOCKER, ["rmi", id], 60_000);
+    await run(await requireDockerCli(), ["rmi", id], 60_000);
     return { ok: true, error: null };
   } catch (error) {
     console.error(`[machine-status] docker rmi failed for ${id}`, error);
@@ -240,7 +276,7 @@ export async function controlContainerHandler({ id, action }: ControlInput) {
   try {
     // `remove` is only ever reached through the confirmation menu in the panel.
     const args = action === "remove" ? ["rm", id] : [action, id];
-    await run(DOCKER, args, 60_000);
+    await run(await requireDockerCli(), args, 60_000);
     return { ok: true, error: null };
   } catch (error) {
     console.error(`[machine-status] docker ${action} failed for ${id}`, error);
@@ -254,12 +290,33 @@ export function parseReclaimed(raw: string): number {
   return match ? parseDockerSize(match[1]) : 0;
 }
 
-export async function pruneDockerHandler({ target }: PruneInput) {
-  // Images are pruned dangling-only. `-a` would delete every image not currently
-  // in use by a container, which on a dev machine means re-pulling gigabytes.
-  const args = target === "containers" ? ["container", "prune", "-f"] : ["image", "prune", "-f"];
+/** Keep a confirmed cleanup tied to the context behind the displayed inventory. */
+async function dockerCommandTarget(cli: string) {
+  const explicitHost = process.env.DOCKER_CONTEXT ? undefined : process.env.DOCKER_HOST;
+  const context = explicitHost ? null : (await tryRun(cli, ["context", "show"], 2_000))?.trim();
+  const endpoint = explicitHost || (context
+    ? (await tryRun(cli, ["context", "inspect", context, "--format", "{{.Endpoints.docker.Host}}"], 2_000))?.trim()
+    : undefined);
+  if (!endpoint) return null;
+  const args = explicitHost ? ["--host", explicitHost] : ["--context", context!];
+  const token = createHash("sha256").update(JSON.stringify([context, endpoint])).digest("hex");
+  return { args, token };
+}
+
+export async function pruneDockerHandler({ target, targetToken }: PruneInput) {
+  const commands: Record<PruneInput["target"], string[]> = {
+    containers: ["container", "prune", "-f"],
+    images: ["image", "prune", "-f"],
+    "unused-images": ["image", "prune", "-a", "-f"],
+    "build-cache": ["builder", "prune", "-a", "-f"],
+  };
   try {
-    return { ok: true, reclaimedBytes: parseReclaimed(await run(DOCKER, args, 120_000)), error: null };
+    const cli = await requireDockerCli();
+    const confirmed = targetToken ? await dockerCommandTarget(cli) : null;
+    if (targetToken && confirmed?.token !== targetToken) {
+      return { ok: false, reclaimedBytes: 0, error: "Docker context changed. Refresh before confirming cleanup again." };
+    }
+    return { ok: true, reclaimedBytes: parseReclaimed(await run(cli, [...(confirmed?.args ?? []), ...commands[target]], 120_000)), error: null };
   } catch (error) {
     console.error(`[machine-status] docker prune ${target} failed`, error);
     return { ok: false, reclaimedBytes: 0, error: describeError(error) };

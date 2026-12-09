@@ -1,6 +1,6 @@
 {
   "name": "paseo-plugin-machine-status",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "Machine dashboard, open ports and Docker control inside Paseo",
   "license": "MIT",
   "author": "dutchakdev",
@@ -46,6 +46,7 @@
     "paseo-plugin.json",
     "OVERVIEW.md",
     "assets/icon.png",
+    "assets/machine-*.png",
     "index.client.tsx",
     "index.server.ts",
     "client/",

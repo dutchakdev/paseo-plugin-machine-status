@@ -6,13 +6,14 @@ import { applyCleanup, planCleanup, type CleanupTarget } from "../shared/contrac
 import { formatBytes } from "../shared/format";
 import { ActionButton, Card, useArmedConfirm, useChromeStyles, type Chrome } from "./ui";
 import { paletteFor } from "../shared/viz";
+import { BoardButton, BoardText, board } from "./dashboard-ui";
 
 /**
  * Scanning walks real directories with `du`, so it never runs on a timer — only
  * when asked. The result is kept in the query cache so reopening the surface
  * shows the last scan instead of re-walking the disk.
  */
-export function CleanupSection({ chrome, hostId }: { chrome: Chrome; hostId: string }) {
+export function CleanupSection({ chrome, hostId, embedded = false }: { chrome: Chrome; hostId: string; embedded?: boolean }) {
   const styles = useChromeStyles(chrome);
   const palette = paletteFor(chrome.theme.colors.surface0);
   const plan = useRpc(planCleanup);
@@ -49,15 +50,21 @@ export function CleanupSection({ chrome, hostId }: { chrome: Chrome; hostId: str
     setOverrides((current) => ({ ...current, [target.id]: !isSelected(target) }));
   };
 
-  return (
-    <Card
-      chrome={chrome}
-      title="Dev caches"
-      subtitle={scan.data ? formatBytes(scan.data.totalBytes) + " total" : undefined}
-    >
+  const contents = <>
       {scan.error ? <Text style={styles.danger}>{(scan.error as Error).message}</Text> : null}
 
-      {!scan.data ? (
+      {!scan.data && embedded ? (
+        <View style={board.spread}>
+          <View style={board.grow}>
+            <BoardText colors={chrome.theme.colors} style={board.title}>Dev caches</BoardText>
+            <BoardText colors={chrome.theme.colors} muted style={board.caption}>
+              Package-manager and build caches. Nothing is deleted without your OK.
+            </BoardText>
+          </View>
+          <BoardButton colors={chrome.theme.colors} label={scan.isFetching ? "Scanning…" : "Scan"}
+            disabled={scan.isFetching} onPress={() => void scan.refetch()} />
+        </View>
+      ) : !scan.data ? (
         <View style={{ gap: 8 }}>
           <Text style={styles.muted}>
             Measures package-manager and build caches. Nothing is removed until you confirm.
@@ -164,6 +171,14 @@ export function CleanupSection({ chrome, hostId }: { chrome: Chrome; hostId: str
           </View>
         </View>
       )}
-    </Card>
-  );
+    </>;
+  const subtitle = scan.data ? formatBytes(scan.data.totalBytes) + " total" : undefined;
+  if (embedded) return <View style={{ gap: 8 }}>
+    {subtitle ? <View style={board.spread}>
+      <BoardText colors={chrome.theme.colors} style={board.title}>Dev caches</BoardText>
+      <BoardText colors={chrome.theme.colors} muted style={board.caption}>{subtitle}</BoardText>
+    </View> : null}
+    {contents}
+  </View>;
+  return <Card chrome={chrome} title="Dev caches" subtitle={subtitle}>{contents}</Card>;
 }

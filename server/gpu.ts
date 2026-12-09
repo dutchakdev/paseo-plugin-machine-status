@@ -1,7 +1,7 @@
 import { readFile, readdir } from "node:fs/promises";
 import { cpus } from "node:os";
 import { join } from "node:path";
-import type { Gpu } from "../shared/gpu";
+import type { Gpu, GpuProcess } from "../shared/gpu";
 import { tryRun } from "./exec";
 
 const MIB = 1024 ** 2;
@@ -150,17 +150,70 @@ async function collectGpus(): Promise<Gpu[]> {
   return parseAppleGpus(raw ?? "", chip?.startsWith("Apple ") ? chip : "Apple GPU");
 }
 
-let cached: { cards: Gpu[]; until: number } | undefined;
-let inFlight: Promise<{ cards: Gpu[] }> | undefined;
+type GpuSample = { cards: Gpu[]; collectedAt: string };
+let cached: { sample: GpuSample; until: number } | undefined;
+let inFlight: Promise<GpuSample> | undefined;
 
-/** Only the Overview polls GPUs. Concurrent viewers share one native sample. */
-export async function readGpusHandler(): Promise<{ cards: Gpu[] }> {
-  if (cached && Date.now() < cached.until) return { cards: cached.cards };
+/** Concurrent viewers share one native sample and its original timestamp. */
+export async function readGpusHandler(): Promise<GpuSample> {
+  if (cached && Date.now() < cached.until) return cached.sample;
   if (!inFlight) {
     inFlight = collectGpus().then((cards) => {
-      cached = { cards, until: Date.now() + SAMPLE_CACHE_MS };
-      return { cards };
+      const now = Date.now();
+      const sample = { cards, collectedAt: new Date(now).toISOString() };
+      cached = { sample, until: now + SAMPLE_CACHE_MS };
+      return sample;
     }).finally(() => { inFlight = undefined; });
   }
   return inFlight;
+}
+
+/** Driver versions add columns; locate the metrics by the NVSMI header names. */
+export function parseNvidiaGpuProcesses(output: string): GpuProcess[] | null {
+  const lines = output.trim().split("\n");
+  const header = lines.find((line) => /^#\s+gpu\s+pid\s/i.test(line))?.slice(1).trim().split(/\s+/);
+  if (!header) return null;
+  const [pidIndex, usageIndex, memoryIndex, commandIndex] = ["pid", "sm", "fb", "command"].map((name) => header.indexOf(name));
+  if (Math.min(pidIndex, usageIndex, memoryIndex, commandIndex) < 0) return null;
+  const processes: GpuProcess[] = [];
+  let sawDevice = false;
+  for (const line of lines) {
+    const fields = line.trim().split(/\s+/);
+    if (!/^\d+$/.test(fields[0]) || fields.length <= commandIndex) continue;
+    const pidText = fields[pidIndex];
+    if (pidText !== "-" && !/^[1-9]\d*$/.test(pidText)) continue;
+    sawDevice = true;
+    const pid = number(pidText, 1);
+    if (pid === null) continue;
+    const command = fields.slice(commandIndex).join(" ");
+    processes.push({
+      pid, name: command && command !== "-" ? command : String(pid),
+      memoryBytes: scaled(number(fields[memoryIndex], 0, Number.MAX_SAFE_INTEGER / MIB), MIB),
+      usagePercent: number(fields[usageIndex], 0, 100),
+    });
+  }
+  if (!sawDevice) return null;
+  return processes.sort((a, b) => (b.usagePercent ?? -1) - (a.usagePercent ?? -1)
+    || (b.memoryBytes ?? -1) - (a.memoryBytes ?? -1)).slice(0, 3);
+}
+
+const gpuProcessReads = new Map<string, { result: Promise<GpuProcess[] | null>; until: number }>();
+
+export async function readGpuProcessesHandler({ gpuId }: { gpuId: string }) {
+  const id = pciAddress(gpuId);
+  if (process.platform !== "linux" || !id) return { processes: null };
+  const cards = (await readGpusHandler()).cards;
+  const now = Date.now();
+  for (const [key, entry] of gpuProcessReads) {
+    if (entry.until <= now) gpuProcessReads.delete(key);
+  }
+  if (!cards.some((card) => card.id === id && card.name.startsWith("NVIDIA "))) return { processes: null };
+  let sample = gpuProcessReads.get(id);
+  if (!sample) {
+    const result = tryRun("nvidia-smi", ["pmon", "-i", id, "-s", "um", "-c", "1"], COMMAND_TIMEOUT_MS)
+      .then((output) => output === null ? null : parseNvidiaGpuProcesses(output));
+    sample = { result, until: now + SAMPLE_CACHE_MS };
+    gpuProcessReads.set(id, sample);
+  }
+  return { processes: await sample.result };
 }

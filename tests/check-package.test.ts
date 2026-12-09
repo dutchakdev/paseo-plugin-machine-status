@@ -9,6 +9,7 @@ const sourceManifest = JSON.parse(read("paseo-plugin.json"));
 const files = [
   "package.json", "paseo-plugin.json", "OVERVIEW.md", "README.md", "LICENSE", "assets/icon.png",
   "index.client.tsx", "index.server.ts", "client/compat.tsx", "server/metrics.ts", "shared/contracts.ts",
+  ...sourceManifest.media,
 ];
 const inspect = (overrides: Record<string, unknown>) => inspectPackage({ files, manifest: sourceManifest, overview: read("OVERVIEW.md"), sourceManifest, ...overrides });
 
@@ -28,6 +29,11 @@ describe("packed tarball", () => {
 
   it("requires the icon the manifest declares, which the plugin directory reads from the tarball", () => {
     expect(inspect({ files: files.filter((file) => file !== "assets/icon.png") })).toEqual(["missing assets/icon.png, the manifest icon"]);
+  });
+
+  it("requires screenshots referenced by the manifest", () => {
+    expect(inspect({ files: files.filter((file) => file !== "assets/machine-widget.png") }))
+      .toEqual(["missing assets/machine-widget.png, a manifest media file"]);
   });
 
   it("rejects an overview with an install command, which the plugin directory refuses", () => {

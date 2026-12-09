@@ -11,7 +11,7 @@ import {
   removeImageHandler,
 } from "./server/docker";
 import { explainProcessHandler } from "./server/explain";
-import { readGpusHandler } from "./server/gpu";
+import { readGpuProcessesHandler, readGpusHandler } from "./server/gpu";
 import { readMetricsHandler } from "./server/metrics";
 import { killProcessHandler, listProcessesHandler } from "./server/processes";
 import { readServicesHandler } from "./server/services";
@@ -19,7 +19,7 @@ import { attributeCpu } from "./shared/attribution";
 import { applyCleanup, killProcess, listProcesses, planCleanup, readMetrics } from "./shared/contracts";
 import { controlContainer, controlEngine, pruneDocker, readContainerLogs, readDocker, removeImage } from "./shared/docker";
 import { explainProcess } from "./shared/explain";
-import { readGpus } from "./shared/gpu";
+import { readGpuProcesses, readGpus } from "./shared/gpu";
 import { readServices } from "./shared/services";
 
 /**
@@ -30,6 +30,7 @@ import { readServices } from "./shared/services";
 export default function contribute(server: PluginServerContext) {
   server.handle(readMetrics, readMetricsHandler);
   server.handle(readGpus, readGpusHandler);
+  server.handle(readGpuProcesses, readGpuProcessesHandler);
   server.handle(attributeCpu, attributeCpuHandler);
   server.handle(planCleanup, planCleanupHandler);
   server.handle(applyCleanup, applyCleanupHandler);
