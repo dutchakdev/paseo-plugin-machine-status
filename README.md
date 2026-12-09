@@ -146,7 +146,7 @@ The live control in each tab pauses its automatic updates.
 ## The pill above the composer
 
 <p align="center">
-  <img src="assets/machine-widget.png" alt="Machine widget in Meters, History and Rings layouts." width="920">
+  <img src="assets/machine-widget.png" alt="Meters layout above the chat composer with CPU, memory, GPU and top processes." width="920">
 </p>
 
 The dashboard answers "what is this machine doing" when you go and ask. The pill
@@ -167,6 +167,10 @@ settings** using the gear in the widget footer or on the Machine screen's tab ba
 The same page is available under **Settings → Plugins → Machine Status → Machine
 widget**. Settings are saved per Paseo client and plugin installation, with a sample
 preview as you make changes.
+
+<p align="center">
+  <img src="assets/machine-settings.png" alt="Widget settings in Zinc with Meters, History and Rings layouts, GPU visibility, refresh interval, and the live Rings preview." width="920">
+</p>
 
 | Layout | What it shows |
 | --- | --- |
