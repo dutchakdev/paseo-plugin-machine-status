@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/machine-overview.png" alt="Machine Status Overview with CPU, memory, swap, disk and GPU readings, a history chart, and a process table." width="920">
+  <img src="assets/machine-overview.png" alt="Machine Activity overview with CPU, memory, swap, disk and GPU readings, a history chart, and a process table." width="920">
 </p>
 
-<h1 align="center">paseo-plugin-machine-status</h1>
+<h1 align="center">Machine Activity</h1>
 
 <p align="center">
   What the machine behind your agents is doing, and which agent is doing it, inside <a href="https://paseo.sh">Paseo</a>.<br>
@@ -19,7 +19,7 @@
   <img src="https://img.shields.io/badge/license-MIT-9aa1a6" alt="MIT licensed">
 </p>
 
-One sidebar item, three tabs, a pill beside the message box, and two tools your agents can call.
+Machine Activity was previously called Machine Status. Existing installations receive it through their usual update source and keep their settings.
 
 ## Host requirements
 
@@ -101,7 +101,7 @@ paseo plugin install "$PWD"
 paseo plugin ls          # expect: running
 ```
 
-Open it from the **Machine** sidebar item, or ⌘K → "Machine status". On Paseo 0.11
+Open it from the **Machine** sidebar item, or ⌘K → "Machine Activity". On Paseo 0.11
 and newer, ⌘K also offers "Machine: ports & services" and "Machine: Docker", which
 open straight on that tab, and the tab travels in the screen's link (`?tab=services`,
 `?tab=docker`), so reload and back keep it.
@@ -164,7 +164,7 @@ Paseo keeps a composer open. This can include workspaces kept under another
 screen. Older clients also show the indicator beside existing chats.
 Press the pill on Paseo 0.20 to open the Machine widget. Open **Machine widget
 settings** using the gear in the widget footer or on the Machine screen's tab bar.
-The same page is available under **Settings → Plugins → Machine Status → Machine
+The same page is available under **Settings → Plugins → Machine Activity → Machine
 widget**. Settings are saved per Paseo client and plugin installation, with a sample
 preview as you make changes.
 

@@ -24,9 +24,9 @@ export default function contribute(client: PluginClientContext) {
 
   client.addCommandCenterItem({
     id: "open-machine-status",
-    title: "Machine status",
+    title: "Machine Activity",
     icon: "Activity",
-    keywords: ["cpu", "memory", "disk", "swap", "battery", "thermal", "ports", "services"],
+    keywords: ["machine status", "cpu", "memory", "gpu", "disk", "swap", "battery", "thermal", "ports", "services"],
     context: "global",
     onSelect(capabilities) {
       openMachineScreen(capabilities);
