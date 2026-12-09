@@ -1,5 +1,6 @@
 {
   "id": "machine-status",
+  "name": "Machine Activity",
   "icon": "assets/icon.png",
   "media": [
     "assets/machine-overview.png",

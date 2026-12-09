@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1 - 2026-12-09
+
+### Changed
+
+- The plugin appears as Machine Activity in Paseo, the plugin catalog and the README. Existing installations keep their settings, links and update source.
+
 ## 0.7.0 - 2026-12-09
 
 ### Added

@@ -1,4 +1,4 @@
-Machine Status shows what the daemon's machine is doing while your agents work, and which agent is doing it: CPU in use, memory pressure, swap, disk, battery and thermal state, the ports and background processes your agents started, and the Docker engine. It also clears developer caches and stops runaway processes, with a confirmation step for each.
+Machine Activity shows what the daemon's machine is doing while your agents work. It tracks CPU and GPU usage, memory, swap, disk space, battery and temperature. It shows which agents are using CPU or running services, and lets you manage Docker, clear developer caches and stop processes with confirmation.
 
 ## What you get
 
