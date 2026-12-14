@@ -65,3 +65,7 @@ paseo plugin logs machine-status
 ```
 
 `running` covers the daemon half only. The app checks its own version before it runs the client half, so check the screen, the sidebar item and the pill in the app as well, in light and dark themes and on a compact window. Report automated checks separately from what you saw in the app.
+
+## Paseo compatibility
+
+The daily [compatibility workflow](.github/workflows/paseo-compat.yml) tests npm's stable Paseo release on macOS and Linux. It checks both manifest ranges, runs type checks and tests with that SDK, then starts an isolated loopback daemon and waits for the plugin to load. For a local run use a disposable checkout. Run `npm ci --ignore-scripts`, `npm run build --if-present`, then `node scripts/paseo-compat.mjs`. This replaces the checkout's installed SDK without changing the lockfile.

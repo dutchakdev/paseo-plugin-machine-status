@@ -51,6 +51,10 @@ GPU readings refresh every three seconds while Overview is open and stop
 when paused. Missing readings are omitted. GPU monitoring runs with the
 daemon account's existing permissions.
 
+When Linux reports several owners for a listening socket, Ports & services
+prefers a process seen in the process list. If all owners are new, it shows
+the first owner reported by `ss`.
+
 Docker uses the daemon account's active Docker context and finds Homebrew's
 Docker CLI on macOS even when the daemon starts with a minimal PATH. The Docker
 tab shows containers, logs, images and disk usage for Colima and other reachable
@@ -159,8 +163,7 @@ follows the worse one, because a pill has room for a single colour and you need
 to know something is wrong before you need to know which one. A number that
 cannot be read shows as `—` rather than as zero.
 
-On Paseo 0.20, pills share a host reading, refreshed every ten seconds while
-Paseo keeps a composer open. This can include workspaces kept under another
+Visible composer pills share a host reading every ten seconds. On supported hosts the daemon streams a compact reading and releases the subscription when the last pill unmounts. If the stream stalls, the client polls for updates. This can include workspaces kept under another
 screen. Older clients also show the indicator beside existing chats.
 Press the pill on Paseo 0.20 to open the Machine widget. Open **Machine widget
 settings** using the gear in the widget footer or on the Machine screen's tab bar.

@@ -53,7 +53,7 @@ export function parseNetstatListeners(raw: string): Listener[] {
   return listeners;
 }
 
-export function parseSs(raw: string) {
+export function parseSs(raw: string, knownPids: ReadonlySet<number> = new Set()) {
   const listeners: Listener[] = [];
   const sockets: LsofSocket[] = [];
   for (const line of raw.split("\n")) {
@@ -63,7 +63,10 @@ export function parseSs(raw: string) {
     if (!address) continue;
     const listener = { protocol: row[1] as Listener["protocol"], ...address };
     listeners.push(listener);
-    const owner = /"([^"]*)",pid=(\d+),/.exec(row[4]);
+    // A fork can appear before the listener in ss until exec closes inherited
+    // descriptors. Prefer an owner in the process snapshot, keeping new listeners.
+    const owners = Array.from(row[4].matchAll(/"([^"]*)",pid=(\d+),/g));
+    const owner = owners.find((match) => knownPids.has(Number(match[2]))) ?? owners[0];
     if (owner) sockets.push({ ...listener, command: owner[1], pid: Number(owner[2]) });
   }
   return { listeners, sockets };
@@ -204,7 +207,7 @@ export async function readServicesHandler(
     tryDocker(["ps", "--format", '{{.Names}}\t{{.Image}}\t{{.Ports}}\t{{.Label "com.docker.compose.project"}}'], 4_000),
     linux ? tryRun("ss", ["-H", "-lntup"], 8_000) : null,
   ]);
-  const ss = parseSs(ssRaw ?? "");
+  const ss = parseSs(ssRaw ?? "", linux ? new Set(table.map(({ pid }) => pid)) : undefined);
   if (linux && ssRaw === null) notes.push("Listening sockets unavailable. Install iproute2 and make ss available on the daemon PATH.");
   // lsof's command column is a bare name; `ps` has the full path, and the path is
   // what separates /System/Library/... from ~/.venv/bin/python.

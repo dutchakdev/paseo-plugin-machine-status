@@ -46,7 +46,7 @@ describe("server registration", () => {
   });
 
   it("registers a handler for every RPC contract the client can call", () => {
-    expect([...registered()].sort()).toEqual([...declared].sort());
+    expect([...registered()].sort()).toEqual([...declared, "metrics.pill"].sort());
   });
 
   it("registers each handler once", () => {
