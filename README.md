@@ -51,6 +51,10 @@ GPU readings refresh every three seconds while Overview is open and stop
 when paused. Missing readings are omitted. GPU monitoring runs with the
 daemon account's existing permissions.
 
+When Linux reports several owners for a listening socket, Ports & services
+prefers a process seen in the process list. If all owners are new, it shows
+the first owner reported by `ss`.
+
 Docker uses the daemon account's active Docker context and finds Homebrew's
 Docker CLI on macOS even when the daemon starts with a minimal PATH. The Docker
 tab shows containers, logs, images and disk usage for Colima and other reachable

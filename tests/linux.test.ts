@@ -38,6 +38,12 @@ it("keeps listening sockets without a readable PID", () => {
   expect(result.sockets).toEqual([{ protocol: "tcp", address: "::", port: 6767, command: "paseo", pid: 781 }]);
 });
 
+it("prefers a known socket owner over a transient fork and retains new owners", () => {
+  const raw = 'tcp LISTEN 0 511 127.0.0.1:34391 0.0.0.0:* users:(("node",pid=2600,fd=23),("node",pid=2528,fd=23))';
+  expect(parseSs(raw, new Set([2528])).sockets.map(s => s.pid)).toEqual([2528]);
+  expect(parseSs(raw, new Set([100])).sockets.map(s => s.pid)).toEqual([2600]);
+});
+
 describe.skipIf(process.platform !== "linux")("Linux live collectors", () => {
   it("returns valid host counters and the running process", async () => {
     const metrics = readMetrics.output.parse(await readMetricsHandler());
@@ -84,7 +90,7 @@ describe.skipIf(process.platform !== "linux")("Linux live collectors", () => {
         exited.then(() => { throw new Error("Listener exited before opening a port"); }),
       ]);
       const result = readServices.output.parse(await readServicesHandler({}, context));
-      expect(result.ports.find((entry) => entry.port === port)).toMatchObject({
+      expect(result.ports.find((entry) => entry.port === port && entry.protocol === "tcp" && entry.address === "127.0.0.1")).toMatchObject({
         pid: child.pid,
         attribution: { kind: "agent-child", label: agent.title },
       });
