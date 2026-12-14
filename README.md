@@ -159,8 +159,7 @@ follows the worse one, because a pill has room for a single colour and you need
 to know something is wrong before you need to know which one. A number that
 cannot be read shows as `—` rather than as zero.
 
-On Paseo 0.20, pills share a host reading, refreshed every ten seconds while
-Paseo keeps a composer open. This can include workspaces kept under another
+Visible composer pills share a host reading every ten seconds. On supported hosts the daemon streams a compact reading and releases the subscription when the last pill unmounts. If the stream stalls, the client polls for updates. This can include workspaces kept under another
 screen. Older clients also show the indicator beside existing chats.
 Press the pill on Paseo 0.20 to open the Machine widget. Open **Machine widget
 settings** using the gear in the widget footer or on the Machine screen's tab bar.

@@ -57,7 +57,7 @@ describe.skipIf(process.platform !== "linux")("Linux live collectors", () => {
       const binding = socket.address();
       if (!binding || typeof binding === "string") throw new Error("Expected TCP listener");
       const result = readServices.output.parse(await readServicesHandler({}, context));
-      expect(result.ports.find(({ port }) => port === binding.port)).toMatchObject({ pid: process.pid, scope: "local" });
+      expect(result.ports.find(row => row.port === binding.port && row.protocol === "tcp" && row.address === "127.0.0.1")).toMatchObject({ pid: process.pid, scope: "local" });
     } finally {
       socket.close();
     }

@@ -23,6 +23,8 @@ Machine Activity shows what the daemon's machine is doing while your agents work
 - The Docker tab needs a Docker CLI and a reachable engine. On Linux the daemon account needs access to its Docker context, and engine service controls live on the host.
 - The GPU card uses `nvidia-smi` for NVIDIA and driver counters for AMD on Linux. On Apple Silicon it shows utilisation and GPU use of unified memory.
 
+The composer pills share a live reading. Closing the last pill stops the stream. Older hosts use polling.
+
 ## What it can change
 
 - **Dev caches**: only a fixed list of caches that their tools recreate (npm, pnpm, Yarn, Bun, Turbo, Xcode DerivedData, Cargo, Go, pip, uv). The client sends a cache id, never a path; each path must resolve below your home directory, and only its contents are removed.

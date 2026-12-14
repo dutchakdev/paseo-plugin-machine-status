@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.2 - 2026-12-14
+
+### Changed
+
+- Share one compact load subscription across visible composers with a polling fallback. Release it when the last composer closes.
+- Match the Linux listener test by protocol and address as well as port.
+
 ## 0.7.1 - 2026-12-09
 
 ### Changed
